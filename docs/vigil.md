@@ -37,7 +37,7 @@ Every document carries `valid_for` (whole seconds it stands; `--valid-for`, defa
 
 ## Mapping `scry.status/v0` to Vigil `scry{}`
 
-Vigil's `scry{}` is frozen at `Hedronite/vigil` `3b0926d` (`vigil.summary/v0`, `$defs/scry`): `additionalProperties: false`, counts and reasons only, no node names, no server details, no status. Scry is not an authority and never changes `overall`.
+Vigil's `scry{}` is frozen at `Hedronite/vigil` `bb9e3a9` (`vigil.summary/v0`, `$defs/scry`): `additionalProperties: false`, counts and reasons only, no node names, no server details, no status. Scry is not an authority and never changes `overall`.
 
 | Vigil `scry{}` | From the Scry document |
 | --- | --- |
@@ -81,7 +81,7 @@ A YELLOW cluster with one node not ready (`testdata/status/yellow-unknown.json`)
 
 `go test ./internal/vigil` checks that:
 
-- every expected block validates against the vendored Vigil `$defs/scry` (`testdata/vigil/vendor/vigil.summary.v0.schema.json`, unmodified from Vigil `3b0926db346680a73d5c436be2a3987d717b4619`; `SOURCE` beside it records the commit and a SHA-256, and a test fails if the file changes);
+- every expected block validates against the vendored Vigil `$defs/scry` (`testdata/vigil/vendor/vigil.summary.v0.schema.json`, unmodified from Vigil `bb9e3a9a9f363a5df4f818e4149fb301fcc6c4fb`; `SOURCE` beside it records the commit and a SHA-256, and a test fails if the file changes). The summary's `augur` property is a `$ref` to Augur's block schema, so `testdata/augur/vendor/` holds that schema too, pinned the same way; the compiler needs it to resolve the reference without a fetch.;
 - a reference implementation of the mapping above, written independently of Scry's types, produces exactly each golden block from its input;
 - every exportable status fixture has a golden and no golden is orphaned;
 - every Scry reason code fits Vigil's reason pattern, Scry's alias rule agrees with Vigil's slug on a probe set except for a leading digit, which only Scry accepts, and Scry's timestamps fit Vigil's pattern;

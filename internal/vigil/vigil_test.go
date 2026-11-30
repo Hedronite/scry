@@ -22,9 +22,11 @@ import (
 const (
 	vendorDir  = "../../testdata/vigil/vendor"
 	vendorFile = vendorDir + "/vigil.summary.v0.schema.json"
+	blockFile  = "../../testdata/augur/vendor/augur.vigil-block.v0.schema.json"
 	goldenDir  = "../../testdata/vigil"
 	statusDir  = "../../testdata/status"
 	schemaID   = "https://github.com/Hedronite/vigil/schema/vigil.summary.v0.schema.json"
+	blockID    = "https://github.com/Hedronite/augur/schema/vigil-block.v0.json"
 )
 
 func read(t *testing.T, path string) []byte {
@@ -44,6 +46,16 @@ func vigilDef(t *testing.T, name string) *jsonschema.Schema {
 		t.Fatal(err)
 	}
 	c := jsonschema.NewCompiler()
+	// The summary's augur property is a $ref to Augur's block schema, and the
+	// compiler resolves it eagerly: register the vendored copy so nothing is
+	// fetched.
+	block, err := jsonschema.UnmarshalJSON(bytes.NewReader(read(t, blockFile)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := c.AddResource(blockID, block); err != nil {
+		t.Fatal(err)
+	}
 	if err := c.AddResource(schemaID, doc); err != nil {
 		t.Fatal(err)
 	}
@@ -316,7 +328,7 @@ func TestVendoredSchemaIsUntouched(t *testing.T) {
 	if want := "sha256:  " + hex.EncodeToString(sum[:]); !strings.Contains(src, want) {
 		t.Fatalf("vendored schema changed: SOURCE does not carry %s", want)
 	}
-	if !strings.Contains(src, "commit:  3b0926db346680a73d5c436be2a3987d717b4619") {
-		t.Fatal("SOURCE does not name Vigil commit 3b0926d")
+	if !strings.Contains(src, "commit:  bb9e3a9a9f363a5df4f818e4149fb301fcc6c4fb") {
+		t.Fatal("SOURCE does not name the Vigil commit it came from")
 	}
 }
