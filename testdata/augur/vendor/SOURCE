@@ -1,0 +1,9 @@
+Vendored read-only copy. Do not edit; replace it only by re-vendoring from a new Augur commit.
+
+file:    augur.vigil-block.v0.schema.json
+repo:    https://github.com/Hedronite/augur
+path:    schema/vigil-block.v0.json
+commit:  ebcf220afbfd7c63500fd78d89b80f2c621478a7
+sha256:  c7aec8d762f6600e2e86899f0568787d7a733b4a3db81ba68bba21c255547815
+licence: Apache-2.0 (same as Augur)
+used by: internal/vigil tests, to resolve the vendored summary schema's augur property

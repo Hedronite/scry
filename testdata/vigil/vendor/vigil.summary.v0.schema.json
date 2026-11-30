@@ -59,9 +59,8 @@
       }
     },
     "augur": {
-      "description": "Reserved. Data only, no status. Content frozen when Augur's Vigil-fields phase exits.",
-      "type": "object",
-      "additionalProperties": true
+      "description": "The Augur block, augur.vigil-block/v0: a bounded projection of Augur's verdict, data only, no status. Frozen at V5a, the narrowing v0 announced: the shape is schema/augur.vigil-block.v0.schema.json, vendored byte for byte from Hedronite/augur. A consumer must register that schema, because this property resolves through its $ref and never a fetch.",
+      "$ref": "https://github.com/Hedronite/augur/schema/vigil-block.v0.json"
     },
     "cubit": {
       "description": "Reserved. Data only, no status, never affects overall.",
