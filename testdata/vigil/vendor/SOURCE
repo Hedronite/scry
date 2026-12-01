@@ -3,8 +3,8 @@ Vendored read-only copy. Do not edit; replace it only by re-vendoring from a new
 file:    vigil.summary.v0.schema.json
 repo:    https://github.com/Hedronite/vigil
 path:    schema/vigil.summary.v0.schema.json
-commit:  bb9e3a9a9f363a5df4f818e4149fb301fcc6c4fb
-sha256:  9708d926a0ea0d39de17964bfa4f6260d0b0a6d73df18b4909f57aab4cb47897
+commit:  150853979e428f9effea6d13b8b53b5083053cac
+sha256:  d7670bd59b7067550a3ea12f077d8373c4feb55f83d4e6ea12b9a2231c668bf2
 licence: Apache-2.0 (same as Vigil)
 used by: internal/vigil tests ($defs/scry, $defs/reason, $defs/slug, $defs/timestamp)
 note:    the augur property is a $ref to Augur's block schema; testdata/augur/vendor holds it
