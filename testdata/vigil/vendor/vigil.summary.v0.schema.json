@@ -63,9 +63,7 @@
       "$ref": "https://github.com/Hedronite/augur/schema/vigil-block.v0.json"
     },
     "cubit": {
-      "description": "Reserved. Data only, no status, never affects overall.",
-      "type": "object",
-      "additionalProperties": true
+      "$ref": "#/$defs/cubit"
     },
     "scry": {
       "$ref": "#/$defs/scry"
@@ -88,6 +86,213 @@
       "description": "Public-safe identifier. No addresses, no paths, no dots.",
       "type": "string",
       "pattern": "^[a-z][a-z0-9\\-]{0,31}$"
+    },
+    "cubit": {
+      "description": "Disk data pushed by Cubit: data only, no status, and it never affects overall, verdicts, hosts or an exit code. The shape is the projection of the cubit.scan/v0 document Cubit posts; that scan schema is vendored at schema/cubit.scan.v0.schema.json.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "hosts"
+      ],
+      "properties": {
+        "hosts": {
+          "description": "One entry per configured Cubit host, sorted by host slug.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/cubit_host"
+          }
+        }
+      }
+    },
+    "cubit_host": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "host",
+        "observed"
+      ],
+      "properties": {
+        "host": {
+          "$ref": "#/$defs/slug"
+        },
+        "observed": {
+          "description": "True when the accepted document had at least one usable root.",
+          "type": "boolean"
+        },
+        "generated_at": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "disk": {
+          "$ref": "#/$defs/cubit_disk"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "observed": {
+                "const": true
+              }
+            },
+            "required": [
+              "observed"
+            ]
+          },
+          "then": {
+            "required": [
+              "generated_at",
+              "disk"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "observed": {
+                "const": false
+              }
+            },
+            "required": [
+              "observed"
+            ]
+          },
+          "then": {
+            "properties": {
+              "disk": false
+            }
+          }
+        }
+      ]
+    },
+    "cubit_disk": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "roots"
+      ],
+      "properties": {
+        "roots": {
+          "description": "One entry per root in the document, sorted by alias.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/cubit_root"
+          }
+        }
+      }
+    },
+    "cubit_root": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "alias",
+        "mode",
+        "bytes",
+        "success",
+        "partial",
+        "top",
+        "caches"
+      ],
+      "properties": {
+        "alias": {
+          "$ref": "#/$defs/cubit_alias"
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "workspace-root",
+            "target-dir",
+            "cargo-home",
+            "sccache"
+          ]
+        },
+        "bytes": {
+          "description": "Allocated bytes as the document measured them. When success is false this is the last good value, or zero when the root was never measured.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "success": {
+          "description": "True when the scan produced a usable result, complete or partial. False means these are not current values.",
+          "type": "boolean"
+        },
+        "partial": {
+          "description": "True when some bytes were not measured, so every size is a lower bound. Never true when success is false.",
+          "type": "boolean"
+        },
+        "top": {
+          "description": "At most five workspaces: biggest by bytes, ties by name. Empty for cache modes.",
+          "type": "array",
+          "maxItems": 5,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "name",
+              "bytes"
+            ],
+            "properties": {
+              "name": {
+                "type": "string",
+                "maxLength": 64,
+                "pattern": "^[a-z0-9._-]+(/[a-z0-9._-]+)*$",
+                "not": {
+                  "pattern": "(^|/)\\.\\.?(/|$)"
+                },
+                "allOf": [
+                  {
+                    "not": {
+                      "pattern": "^([0-9]{1,3}\\.){3}[0-9]{1,3}$"
+                    }
+                  },
+                  {
+                    "not": {
+                      "pattern": "\\.ts\\.net$"
+                    }
+                  }
+                ]
+              },
+              "bytes": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          }
+        },
+        "caches": {
+          "description": "Every cache area of the root, sorted by kind. Empty for workspace modes.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "kind",
+              "bytes"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "registry-cache",
+                  "registry-src",
+                  "registry-index",
+                  "git-db",
+                  "git-checkouts",
+                  "cargo-bin",
+                  "sccache"
+                ]
+              },
+              "bytes": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          }
+        }
+      }
+    },
+    "cubit_alias": {
+      "description": "Cubit root alias: lowercase alphanumeric with hyphens, may start with a digit, as Cubit's config allows.",
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]{0,31}$"
     },
     "scry_cluster_alias": {
       "description": "Scry cluster alias: lowercase alphanumeric with hyphens, may start with a digit.",
@@ -281,6 +486,10 @@
             "cubit"
           ]
         },
+        "host": {
+          "description": "The Cubit host this row belongs to, required when kind is cubit. One row per configured host.",
+          "$ref": "#/$defs/slug"
+        },
         "state": {
           "$ref": "#/$defs/state"
         },
@@ -323,6 +532,19 @@
         }
       },
       "allOf": [
+        {
+          "if": {
+            "required": ["kind"],
+            "properties": {
+              "kind": {
+                "const": "cubit"
+              }
+            }
+          },
+          "then": {
+            "required": ["host"]
+          }
+        },
         {
           "if": {
             "required": ["state"],
@@ -462,7 +684,7 @@
       }
     },
     "scry": {
-      "description": "Reserved sketch: counts and reasons only. No node names, no server details, no status; Scry is not an authority.",
+      "description": "Counts and reasons only: no node names, no server details and no status; Scry is not an authority.",
       "type": "object",
       "additionalProperties": false,
       "properties": {
