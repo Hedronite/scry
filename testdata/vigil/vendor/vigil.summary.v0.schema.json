@@ -98,6 +98,7 @@
         "hosts": {
           "description": "One entry per configured Cubit host, sorted by host slug.",
           "type": "array",
+          "maxItems": 16,
           "items": {
             "$ref": "#/$defs/cubit_host"
           }
@@ -174,6 +175,7 @@
         "roots": {
           "description": "One entry per root in the document, sorted by alias.",
           "type": "array",
+          "maxItems": 64,
           "items": {
             "$ref": "#/$defs/cubit_root"
           }
@@ -240,12 +242,12 @@
                 "allOf": [
                   {
                     "not": {
-                      "pattern": "^([0-9]{1,3}\\.){3}[0-9]{1,3}$"
+                      "pattern": "(^|/)([0-9]{1,3}\\.){3}[0-9]{1,3}(/|$)"
                     }
                   },
                   {
                     "not": {
-                      "pattern": "\\.ts\\.net$"
+                      "pattern": "\\.ts\\.net(/|$)"
                     }
                   }
                 ]
@@ -260,6 +262,7 @@
         "caches": {
           "description": "Every cache area of the root, sorted by kind. Empty for workspace modes.",
           "type": "array",
+          "maxItems": 7,
           "items": {
             "type": "object",
             "additionalProperties": false,
@@ -712,6 +715,7 @@
         },
         "reasons": {
           "type": "array",
+          "maxItems": 22,
           "items": {
             "$ref": "#/$defs/reason"
           }
