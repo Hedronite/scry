@@ -59,7 +59,7 @@
       }
     },
     "augur": {
-      "description": "The Augur block, augur.vigil-block/v0: a bounded projection of Augur's verdict, data only, no status. Frozen at V5a, the narrowing v0 announced: the shape is schema/augur.vigil-block.v0.schema.json, vendored byte for byte from Hedronite/augur. A consumer must register that schema, because this property resolves through its $ref and never a fetch.",
+      "description": "The Augur block, augur.vigil-block/v0: a bounded projection of Augur's verdict, data only, no status. Frozen at V5a, the narrowing v0 announced: the shape is schema/augur.vigil-block.v0.schema.json, vendored byte for byte from Hedronite/augur. A consumer must register that schema, because this property resolves through its $ref and never a fetch. An alert may carry an optional target beside its name; the vendored block schema carries the bound.",
       "$ref": "https://github.com/Hedronite/augur/schema/vigil-block.v0.json"
     },
     "cubit": {
