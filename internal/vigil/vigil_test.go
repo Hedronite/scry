@@ -328,7 +328,7 @@ func TestVendoredSchemaIsUntouched(t *testing.T) {
 	if want := "sha256:  " + hex.EncodeToString(sum[:]); !strings.Contains(src, want) {
 		t.Fatalf("vendored schema changed: SOURCE does not carry %s", want)
 	}
-	if !strings.Contains(src, "commit:  7aadece3e744c86228cdbf654310f1b59b4836c7") {
+	if !strings.Contains(src, "commit:  e27e02a4b2e2ead25173413c8950d8b211aa7051") {
 		t.Fatal("SOURCE does not name the Vigil commit it came from")
 	}
 }
