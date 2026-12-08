@@ -204,7 +204,10 @@
             "workspace-root",
             "target-dir",
             "cargo-home",
-            "sccache"
+            "sccache",
+            "go-mod-cache",
+            "bun-cache",
+            "npm-cache"
           ]
         },
         "bytes": {
@@ -262,7 +265,7 @@
         "caches": {
           "description": "Every cache area of the root, sorted by kind. Empty for workspace modes.",
           "type": "array",
-          "maxItems": 7,
+          "maxItems": 10,
           "items": {
             "type": "object",
             "additionalProperties": false,
@@ -280,7 +283,10 @@
                   "git-db",
                   "git-checkouts",
                   "cargo-bin",
-                  "sccache"
+                  "sccache",
+                  "go-mod-cache",
+                  "bun-cache",
+                  "npm-cache"
                 ]
               },
               "bytes": {
