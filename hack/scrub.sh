@@ -176,7 +176,7 @@ ipv6_disallowed() { # content -> 0 when a non-allowlisted IPv6 literal is presen
       2001:db8:*|2001:0db8:*) continue ;;
     esac
     return 0
-  done < <(printf '%s\n' "$1" | grep -oE '([0-9A-Fa-f]{0,4}:){3,7}[0-9A-Fa-f]{0,4}|::[0-9A-Fa-f]{1,4}')
+  done < <(printf '%s\n' "$1" | grep -oE '(^|[^0-9A-Za-z:])(([0-9A-Fa-f]{0,4}:){3,7}[0-9A-Fa-f]{0,4}|::[0-9A-Fa-f]{1,4})([^0-9A-Za-z:]|$)' | grep -oE '([0-9A-Fa-f]{0,4}:){3,7}[0-9A-Fa-f]{0,4}|::[0-9A-Fa-f]{1,4}')
   return 1
 }
 
