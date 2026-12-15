@@ -1,0 +1,101 @@
+{
+  "build": {
+    "cgo_enabled": true,
+    "goarch": "amd64",
+    "goos": "linux",
+    "tags": []
+  },
+  "judged": [
+    "G-02",
+    "G-07",
+    "G-08",
+    "G-11",
+    "G-12",
+    "G-16",
+    "G-17",
+    "G-18",
+    "G-19",
+    "G-25",
+    "G-26",
+    "G-33",
+    "G-34",
+    "G-37",
+    "G-38",
+    "G-40",
+    "G-42"
+  ],
+  "judged_laws": 17,
+  "ledger": {
+    "functions": {
+      "github.com/Hedronite/scry/hack/mkarchive.run": 25.782608695652172,
+      "github.com/Hedronite/scry/internal/config.exactKeys": 10.1,
+      "github.com/Hedronite/scry/internal/kube.Client.nodes": 11.011363636363637,
+      "github.com/Hedronite/scry/internal/kube.classifyTLS": 10.744,
+      "github.com/Hedronite/scry/internal/kube.parseReadyz": 13,
+      "github.com/Hedronite/scry/internal/outfile.Write": 10.580735093309059,
+      "github.com/Hedronite/scry/internal/report.Document.ExitCode": 13.061588921282798,
+      "github.com/Hedronite/scry/internal/report.Render": 20.024123451764403,
+      "github.com/Hedronite/scry/internal/report.verdict": 16.008593199288377,
+      "github.com/Hedronite/scry/internal/wait.RealClock.Sleep": 12
+    },
+    "laws": {
+      "G-08": {
+        "internal/cli/perf_test.go": 1
+      },
+      "G-11": {
+        "internal/config/config_test.go": 3,
+        "internal/kube/blackbox_test.go": 1,
+        "internal/kube/config_test.go": 1,
+        "internal/kube/transport_test.go": 1,
+        "internal/outfile/outfile_internal_test.go": 2,
+        "internal/outfile/outfile_test.go": 2
+      },
+      "G-12": {
+        "cmd/scry/process_test.go": 3,
+        "hack/mkarchive/main.go": 5,
+        "internal/cli/cli.go": 3,
+        "internal/cli/cli_test.go": 1,
+        "internal/cli/commands.go": 3,
+        "internal/cli/examples_test.go": 3,
+        "internal/cli/run.go": 5,
+        "internal/config/config.go": 1,
+        "internal/config/config_test.go": 2,
+        "internal/fakecluster/fakecluster.go": 2,
+        "internal/kube/blackbox_test.go": 4,
+        "internal/kube/config_test.go": 4,
+        "internal/kube/observe_test.go": 2,
+        "internal/kube/perf_bench_test.go": 1,
+        "internal/kube/transport.go": 1,
+        "internal/outfile/outfile.go": 5,
+        "internal/outfile/outfile_internal_test.go": 2,
+        "internal/outfile/outfile_test.go": 6,
+        "internal/report/schema_test.go": 5,
+        "internal/vigil/vigil_test.go": 6
+      },
+      "G-17": {
+        "internal/cli/cli.go": 1
+      },
+      "G-19": {
+        "internal/fakecluster/fakecluster.go": 1,
+        "internal/kube/config.go": 1
+      }
+    },
+    "packages": {
+      "github.com/Hedronite/scry/cmd/scry": {"statements_pct": 0, "uncovered": 1}
+    },
+    "suppressions": {
+      "nolint": {
+        "errcheck": {
+          "hack/mkarchive/main.go": 1
+        },
+        "errorlint": {
+          "internal/outfile/outfile.go": 1
+        },
+        "gosec": {
+          "hack/mkarchive/main.go": 2,
+          "internal/outfile/outfile.go": 1
+        }
+      }
+    }
+  }
+}
