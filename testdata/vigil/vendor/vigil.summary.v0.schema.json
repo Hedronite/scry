@@ -68,6 +68,9 @@
     "scry": {
       "$ref": "#/$defs/scry"
     },
+    "matrix": {
+      "$ref": "#/$defs/matrix"
+    },
     "declaration": {
       "description": "Vigil's own configured declaration, the reference for declaration_drift, or null when undeclared.",
       "$ref": "#/$defs/declaration"
@@ -527,7 +530,7 @@
           "pattern": "^[a-z][a-z0-9_]{0,47}$"
         },
         "vantage": {
-          "description": "The Prometheus vantage that answered. Only meaningful for kind prom.",
+          "description": "The Prometheus vantage that answered, or the Simplex vantage a per-vantage authority row belongs to.",
           "$ref": "#/$defs/slug"
         },
         "received_at": {
@@ -590,6 +593,158 @@
           }
         }
       ]
+    },
+    "matrix": {
+      "description": "Multi-vantage mesh reduction from Simplex's matrix reducer. Present only when at least two vantages have fresh testimony. Data only: its findings, including self_partitioned, never recolour overall.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "reducer",
+        "reducer_version",
+        "quorum",
+        "vantages",
+        "hosts",
+        "findings"
+      ],
+      "properties": {
+        "reducer": {
+          "const": "simplex.matrix/v0"
+        },
+        "reducer_version": {
+          "description": "The version of the Simplex module that supplied the reducer, from the binary's build information.",
+          "type": "string",
+          "minLength": 1
+        },
+        "quorum": {
+          "description": "Resolved quorum threshold: n/2+1 by default, a strict majority of the vantages at least one.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "vantages": {
+          "description": "Unique fresh vantage slugs present in the rows, sorted.",
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/slug"
+          }
+        },
+        "hosts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/matrix_host"
+          }
+        },
+        "findings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/matrix_finding"
+          }
+        }
+      }
+    },
+    "matrix_host": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "host",
+        "status",
+        "up",
+        "down",
+        "unknown",
+        "fabrics"
+      ],
+      "properties": {
+        "host": {
+          "$ref": "#/$defs/slug"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "up",
+            "down",
+            "unknown"
+          ]
+        },
+        "up": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "down": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "unknown": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "fabrics": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/matrix_fabric"
+          }
+        }
+      }
+    },
+    "matrix_fabric": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "fabric",
+        "status",
+        "up",
+        "down",
+        "unknown"
+      ],
+      "properties": {
+        "fabric": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]{0,31}$"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "up",
+            "down",
+            "unknown"
+          ]
+        },
+        "up": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "down": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "unknown": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "matrix_finding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind"
+      ],
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "partition",
+            "quorum_short",
+            "fabric_split",
+            "self_partitioned"
+          ]
+        },
+        "host": {
+          "$ref": "#/$defs/slug"
+        },
+        "vantage": {
+          "$ref": "#/$defs/slug"
+        }
+      }
     },
     "received_at": {
       "description": "When Vigil first saw the document it read, by Vigil's own clock, or null when it read none.",
