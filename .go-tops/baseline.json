@@ -11,20 +11,28 @@
     "G-08",
     "G-11",
     "G-12",
+    "G-13",
+    "G-15",
     "G-16",
     "G-17",
     "G-18",
     "G-19",
     "G-25",
     "G-26",
+    "G-27",
+    "G-32",
     "G-33",
     "G-34",
+    "G-36",
     "G-37",
     "G-38",
+    "G-39",
     "G-40",
-    "G-42"
+    "G-42",
+    "G-43",
+    "G-44"
   ],
-  "judged_laws": 17,
+  "judged_laws": 25,
   "ledger": {
     "functions": {
       "github.com/Hedronite/scry/hack/mkarchive.run": 25.782608695652172,
@@ -72,6 +80,9 @@
         "internal/report/schema_test.go": 5,
         "internal/vigil/vigil_test.go": 6
       },
+      "G-13": {
+        "internal/fakecluster/fakecluster.go": 1
+      },
       "G-17": {
         "internal/cli/cli.go": 1
       },
@@ -115,5 +126,8 @@
       "internal/report/table.go": 2,
       "internal/wait/wait.go": 7
     }
-  }
+  },
+  "regressions": [
+    {"from": null, "key": "G-13:internal/fakecluster/fakecluster.go", "kind": "laws", "owner": "@VirtualMachinist", "reason": "chore(go-tops): upgrade to gotops v0.2.1 (Protocol 1.1.0)", "to": 1}
+  ]
 }
