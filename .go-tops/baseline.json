@@ -7,6 +7,8 @@
   },
   "judged": [
     "G-02",
+    "G-05",
+    "G-06",
     "G-07",
     "G-08",
     "G-11",
@@ -20,6 +22,7 @@
     "G-25",
     "G-26",
     "G-27",
+    "G-31",
     "G-32",
     "G-33",
     "G-34",
@@ -30,9 +33,11 @@
     "G-40",
     "G-42",
     "G-43",
-    "G-44"
+    "G-44",
+    "G-45",
+    "G-46"
   ],
-  "judged_laws": 25,
+  "judged_laws": 30,
   "ledger": {
     "functions": {
       "github.com/Hedronite/scry/hack/mkarchive.run": 25.782608695652172,
@@ -89,6 +94,13 @@
       "G-19": {
         "internal/fakecluster/fakecluster.go": 1,
         "internal/kube/config.go": 1
+      },
+      "G-31": {
+        "internal/cli/perf_test.go": 1
+      },
+      "G-46": {
+        "internal/cli/run.go": 1,
+        "internal/kube/config.go": 1
       }
     },
     "packages": {
@@ -128,6 +140,9 @@
     }
   },
   "regressions": [
-    {"from": null, "key": "G-13:internal/fakecluster/fakecluster.go", "kind": "laws", "owner": "@VirtualMachinist", "reason": "chore(go-tops): upgrade to gotops v0.2.1 (Protocol 1.1.0)", "to": 1}
+    {"from": null, "key": "G-13:internal/fakecluster/fakecluster.go", "kind": "laws", "owner": "@VirtualMachinist", "reason": "chore(go-tops): upgrade to gotops v0.2.1 (Protocol 1.1.0)", "to": 1},
+    {"from": null, "key": "G-31:internal/cli/perf_test.go", "kind": "laws", "owner": "@VirtualMachinist", "reason": "chore(go-tops): upgrade to gotops v0.3.0 / Protocol 1.2.0", "to": 1},
+    {"from": null, "key": "G-46:internal/cli/run.go", "kind": "laws", "owner": "@VirtualMachinist", "reason": "chore(go-tops): upgrade to gotops v0.3.0 / Protocol 1.2.0", "to": 1},
+    {"from": null, "key": "G-46:internal/kube/config.go", "kind": "laws", "owner": "@VirtualMachinist", "reason": "chore(go-tops): upgrade to gotops v0.3.0 / Protocol 1.2.0", "to": 1}
   ]
 }
