@@ -40,23 +40,6 @@
   ],
   "judged_laws": 31,
   "ledger": {
-    "survivors": {
-      "hack/mkarchive/main.go": 10,
-      "internal/cli/cli.go": 1,
-      "internal/cli/commands.go": 5,
-      "internal/cli/run.go": 4,
-      "internal/config/config.go": 6,
-      "internal/fakecluster/fakecluster.go": 5,
-      "internal/kube/classify.go": 4,
-      "internal/kube/config.go": 3,
-      "internal/kube/observe.go": 10,
-      "internal/kube/readyz.go": 7,
-      "internal/kube/transport.go": 5,
-      "internal/outfile/outfile.go": 2,
-      "internal/report/build.go": 5,
-      "internal/report/doc.go": 3,
-      "internal/report/table.go": 2,
-      "internal/wait/wait.go": 7
-    }
+    "survivors": {}
   }
 }
