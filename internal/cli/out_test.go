@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -91,7 +92,7 @@ func TestOutWrittenOnExit012456(t *testing.T) {
 			}
 			// Same encoding as stdout: run again to capture it.
 			c.prep(t)
-			_, out, _ := run(t, append(args[:len(args):len(args)], "--json")...)
+			_, out, _ := run(t, append(slices.Clip(args), "--json")...)
 			if got := fileOf(t, path); got != out {
 				t.Fatalf("file differs from --json stdout:\nfile: %s\nout:  %s", got, out)
 			}

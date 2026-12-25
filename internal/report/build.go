@@ -1,6 +1,7 @@
 package report
 
 import (
+	"slices"
 	"strings"
 	"time"
 
@@ -60,10 +61,8 @@ func verdict(obs Observation) (Severity, []exitcode.Reason) {
 		if rank(s) > rank(severity) {
 			severity = s
 		}
-		for _, seen := range reasons {
-			if seen == r {
-				return
-			}
+		if slices.Contains(reasons, r) {
+			return
 		}
 		reasons = append(reasons, r)
 	}

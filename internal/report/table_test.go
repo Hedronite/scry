@@ -12,8 +12,6 @@ import (
 	"github.com/Hedronite/scry/internal/report"
 )
 
-func fxPtr[T any](v T) *T { return &v }
-
 func fxTS() report.Timestamp {
 	return report.Timestamp{Time: time.Date(2026, 11, 13, 20, 0, 0, 0, time.UTC)}
 }
@@ -26,7 +24,7 @@ func docGreen() report.Document {
 		GeneratedAt: fxTS(),
 		Cluster:     report.Cluster{Alias: "lab-one", Expected: report.Light},
 		Server:      &report.Server{Version: "v1.34.0+h3s", Flavor: "h3s"},
-		Apiserver:   report.Apiserver{Result: report.Up, HTTPStatus: fxPtr(200), LatencyMS: fxPtr(int64(12))},
+		Apiserver:   report.Apiserver{Result: report.Up, HTTPStatus: new(200), LatencyMS: new(int64(12))},
 		Readyz: &report.Readyz{Mode: report.ModeVerbose, OK: true, Checks: []report.Check{
 			{Name: "etcd", OK: true}, {Name: "ping", OK: true},
 		}},
@@ -46,7 +44,7 @@ func docYellow() report.Document {
 		GeneratedAt: fxTS(),
 		Cluster:     report.Cluster{Alias: "lab-one", Expected: report.Light},
 		Server:      &report.Server{Version: "v1.34.0+h3s", Flavor: "h3s"},
-		Apiserver:   report.Apiserver{Result: report.Up, HTTPStatus: fxPtr(200), LatencyMS: fxPtr(int64(18))},
+		Apiserver:   report.Apiserver{Result: report.Up, HTTPStatus: new(200), LatencyMS: new(int64(18))},
 		Readyz: &report.Readyz{Mode: report.ModeVerbose, OK: true, Checks: []report.Check{
 			{Name: "etcd", OK: true}, {Name: "ping", OK: true},
 		}},
@@ -68,7 +66,7 @@ func docRed() report.Document {
 		GeneratedAt: fxTS(),
 		Cluster:     report.Cluster{Alias: "lab-one", Expected: report.Light},
 		Server:      &report.Server{Version: "v1.34.0+h3s", Flavor: "h3s"},
-		Apiserver:   report.Apiserver{Result: report.Up, HTTPStatus: fxPtr(200), LatencyMS: fxPtr(int64(9))},
+		Apiserver:   report.Apiserver{Result: report.Up, HTTPStatus: new(200), LatencyMS: new(int64(9))},
 		Readyz:      &report.Readyz{Mode: report.ModeAggregate, OK: false, Checks: []report.Check{}},
 		Nodes:       &report.Nodes{Total: 0, Ready: 0, Items: []report.Node{}},
 		Observed:    true,
@@ -94,7 +92,7 @@ func docUnobservedAuth() report.Document {
 		Schema:      report.SchemaV0,
 		GeneratedAt: fxTS(),
 		Cluster:     report.Cluster{Alias: "lab-two", Expected: report.Light},
-		Apiserver:   report.Apiserver{Result: report.Up, HTTPStatus: fxPtr(401)},
+		Apiserver:   report.Apiserver{Result: report.Up, HTTPStatus: new(401)},
 		Observed:    false,
 		Reasons:     []exitcode.Reason{exitcode.AuthRejected},
 		Error:       &report.ErrorBody{Code: exitcode.AuthRejected, Message: "server rejected the credentials"},
@@ -121,7 +119,7 @@ func docYellowUnknown() report.Document {
 		GeneratedAt: fxTS(),
 		Cluster:     report.Cluster{Alias: "lab-one", Expected: report.Light},
 		Server:      &report.Server{Version: "v1.34.0+h3s", Flavor: "h3s"},
-		Apiserver:   report.Apiserver{Result: report.Up, HTTPStatus: fxPtr(200), LatencyMS: fxPtr(int64(18))},
+		Apiserver:   report.Apiserver{Result: report.Up, HTTPStatus: new(200), LatencyMS: new(int64(18))},
 		Readyz: &report.Readyz{Mode: report.ModeVerbose, OK: true, Checks: []report.Check{
 			{Name: "etcd", OK: true}, {Name: "ping", OK: true},
 		}},
@@ -143,7 +141,7 @@ func docRedAllUnknown() report.Document {
 		GeneratedAt: fxTS(),
 		Cluster:     report.Cluster{Alias: "lab-one", Expected: report.Light},
 		Server:      &report.Server{Version: "v1.34.0+h3s", Flavor: "h3s"},
-		Apiserver:   report.Apiserver{Result: report.Up, HTTPStatus: fxPtr(200), LatencyMS: fxPtr(int64(9))},
+		Apiserver:   report.Apiserver{Result: report.Up, HTTPStatus: new(200), LatencyMS: new(int64(9))},
 		Readyz: &report.Readyz{Mode: report.ModeVerbose, OK: true, Checks: []report.Check{
 			{Name: "etcd", OK: true}, {Name: "ping", OK: true},
 		}},
@@ -165,7 +163,7 @@ func docWaitReady() report.Document {
 		GeneratedAt: fxTS(),
 		Cluster:     report.Cluster{Alias: "lab-one", Expected: report.Light},
 		Server:      &report.Server{Version: "v1.34.0+h3s", Flavor: "h3s"},
-		Apiserver:   report.Apiserver{Result: report.Up, HTTPStatus: fxPtr(200), LatencyMS: fxPtr(int64(12))},
+		Apiserver:   report.Apiserver{Result: report.Up, HTTPStatus: new(200), LatencyMS: new(int64(12))},
 		Readyz: &report.Readyz{Mode: report.ModeVerbose, OK: true, Checks: []report.Check{
 			{Name: "etcd", OK: true}, {Name: "ping", OK: true},
 		}},
@@ -183,7 +181,7 @@ func docWaitTimeout() report.Document {
 		GeneratedAt: fxTS(),
 		Cluster:     report.Cluster{Alias: "lab-one", Expected: report.Light},
 		Server:      &report.Server{Version: "v1.34.0+h3s", Flavor: "h3s"},
-		Apiserver:   report.Apiserver{Result: report.Up, HTTPStatus: fxPtr(200), LatencyMS: fxPtr(int64(12))},
+		Apiserver:   report.Apiserver{Result: report.Up, HTTPStatus: new(200), LatencyMS: new(int64(12))},
 		Readyz:      &report.Readyz{Mode: report.ModeAggregate, OK: false, Checks: []report.Check{}},
 		Nodes:       &report.Nodes{Total: 1, Ready: 1, Items: []report.Node{{Name: "node-a", Ready: true}}},
 		Observed:    true,

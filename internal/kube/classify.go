@@ -48,8 +48,7 @@ func classifyTransportError(err error, trace *dialTrace) outcome {
 // connectFailed reports whether the TCP connect failed. Both signals are
 // structured values from the standard library, never string matches.
 func connectFailed(err error) bool {
-	var dnsErr *net.DNSError
-	if errors.As(err, &dnsErr) {
+	if _, ok := errors.AsType[*net.DNSError](err); ok {
 		return true
 	}
 	var opErr *net.OpError
@@ -59,8 +58,7 @@ func connectFailed(err error) bool {
 // classifyTLS reports a certificate or handshake failure. The peer answered, so
 // the apiserver is up; the exit code is 5.
 func classifyTLS(err error) (outcome, bool) {
-	var verifyErr *tls.CertificateVerificationError
-	if errors.As(err, &verifyErr) {
+	if verifyErr, ok := errors.AsType[*tls.CertificateVerificationError](err); ok {
 		if certificateExpired(verifyErr.Err) {
 			return outcome{result: report.Up, failure: exitcode.Wrap(exitcode.TLSCertExpired, err,
 				"the apiserver certificate has expired")}, true
@@ -68,8 +66,7 @@ func classifyTLS(err error) (outcome, bool) {
 		return outcome{result: report.Up, failure: exitcode.Wrap(exitcode.TLSVerifyFailed, err,
 			"the apiserver certificate did not verify against the kubeconfig CA")}, true
 	}
-	var invalidErr x509.CertificateInvalidError
-	if errors.As(err, &invalidErr) {
+	if invalidErr, ok := errors.AsType[x509.CertificateInvalidError](err); ok {
 		if invalidErr.Reason == x509.Expired {
 			return outcome{result: report.Up, failure: exitcode.Wrap(exitcode.TLSCertExpired, err,
 				"the apiserver certificate has expired")}, true
@@ -77,20 +74,17 @@ func classifyTLS(err error) (outcome, bool) {
 		return outcome{result: report.Up, failure: exitcode.Wrap(exitcode.TLSVerifyFailed, err,
 			"the apiserver certificate did not verify against the kubeconfig CA")}, true
 	}
-	var authorityErr x509.UnknownAuthorityError
-	if errors.As(err, &authorityErr) {
+	if _, ok := errors.AsType[x509.UnknownAuthorityError](err); ok {
 		return outcome{result: report.Up, failure: exitcode.Wrap(exitcode.TLSVerifyFailed, err,
 			"the apiserver certificate did not verify against the kubeconfig CA")}, true
 	}
-	var hostnameErr x509.HostnameError
-	if errors.As(err, &hostnameErr) {
+	if _, ok := errors.AsType[x509.HostnameError](err); ok {
 		return outcome{result: report.Up, failure: exitcode.Wrap(exitcode.TLSVerifyFailed, err,
 			"the apiserver certificate is not valid for the configured host")}, true
 	}
 	// A plaintext answer on a TLS port (or any other record-level handshake
 	// failure): the peer is listening, the transport is wrong.
-	var recordErr tls.RecordHeaderError
-	if errors.As(err, &recordErr) {
+	if _, ok := errors.AsType[tls.RecordHeaderError](err); ok {
 		return outcome{result: report.Up, failure: exitcode.Wrap(exitcode.TLSVerifyFailed, err,
 			"the apiserver did not complete a TLS handshake")}, true
 	}

@@ -50,7 +50,7 @@ func swap(args []string, cfg, out string) []string {
 // exampleArgs returns the argument list the example runs scry with.
 func systemdArgs(t *testing.T) []string {
 	t.Helper()
-	for _, l := range strings.Split(example(t, "scry-status.service"), "\n") {
+	for l := range strings.SplitSeq(example(t, "scry-status.service"), "\n") {
 		if rest, ok := strings.CutPrefix(l, "ExecStart="); ok {
 			f := strings.Fields(rest)
 			if len(f) < 2 {

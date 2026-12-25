@@ -123,8 +123,7 @@ func Parse(data []byte) (*Config, error) {
 	dec := toml.NewDecoder(bytes.NewReader(data))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&raw); err != nil {
-		var se *toml.StrictMissingError
-		if errors.As(err, &se) {
+		if _, ok := errors.AsType[*toml.StrictMissingError](err); ok {
 			return nil, exitcode.New(exitcode.ConfigInvalid, "config has an unknown key; see scry.config/v0")
 		}
 		// toml errors quote file content; keep only the kind of failure.

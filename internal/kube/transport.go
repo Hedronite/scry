@@ -64,7 +64,7 @@ func allowed(method, path string, query url.Values) error {
 
 // hasDotSegment reports a "." or ".." segment, or an empty one.
 func hasDotSegment(path string) bool {
-	for _, segment := range strings.Split(path, "/") {
+	for segment := range strings.SplitSeq(path, "/") {
 		if segment == "." || segment == ".." {
 			return true
 		}

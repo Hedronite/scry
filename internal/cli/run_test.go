@@ -17,8 +17,6 @@ import (
 	"github.com/Hedronite/scry/internal/schematest"
 )
 
-func ptr[T any](v T) *T { return &v }
-
 // fakeObserver replays observations, repeating the last, and records calls.
 type fakeObserver struct {
 	cluster report.Cluster
@@ -53,7 +51,7 @@ func okObs(ready, total int) report.Observation {
 		items[i] = report.Node{Name: "node-" + string(rune('a'+i)), Ready: i < ready}
 	}
 	return report.Observation{
-		Apiserver: report.Apiserver{Result: report.Up, HTTPStatus: ptr(200)},
+		Apiserver: report.Apiserver{Result: report.Up, HTTPStatus: new(200)},
 		Server:    &report.Server{Version: "v1.34.0", Flavor: "kubernetes"},
 		Readyz:    &report.Readyz{Mode: report.ModeAggregate, OK: true, Checks: []report.Check{}},
 		Nodes:     &report.Nodes{Total: total, Ready: ready, Items: items},

@@ -28,7 +28,7 @@ func parseReadyz(status int, body []byte) report.Readyz {
 
 	sawCheck := false
 	allChecksOK := true
-	for _, line := range strings.Split(string(body), "\n") {
+	for line := range strings.SplitSeq(string(body), "\n") {
 		line = strings.TrimRight(line, "\r")
 		if line == "" {
 			continue

@@ -1231,9 +1231,7 @@ func TestOutReplaceIsAtomic(t *testing.T) {
 		reads   int
 	)
 	stop := make(chan struct{})
-	wg.Add(1)
-	go func() {
-		defer wg.Done()
+	wg.Go(func() {
 		for {
 			select {
 			case <-stop:
@@ -1254,9 +1252,9 @@ func TestOutReplaceIsAtomic(t *testing.T) {
 			}
 			mu.Unlock()
 		}
-	}()
+	})
 
-	for i := 0; i < 10; i++ {
+	for range 10 {
 		wantExit(t, run(t, nil, "status", "--json", "--out", out, "--kubeconfig", kc), 0)
 	}
 	close(stop)
