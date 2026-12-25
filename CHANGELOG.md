@@ -2,6 +2,18 @@
 
 All notable changes to Scry are recorded here. Scry follows [Semantic Versioning](https://semver.org/); while the major version is 0, the documents `scry.status/v0`, `scry.config/v0` and `scry.version/v0` change only additively.
 
+## [0.1.2] - 2026-12-25
+
+Internal Go-TOPS hardening patch release. CLI flags, exit codes (0..8), the closed `scry.status/v0` schema, Vigil projection goldens, the inspect-only depguard fence, and vendored schemas are unchanged and byte-identical.
+
+### Changed
+
+- Graduated `go-tops.yaml` to `enforce: hard` with a canonical empty survivors-only `.go-tops/baseline.json` (`ledger.survivors: {}`, `judged_laws: 31`) and `sbom-sig: { sbom_format: cyclonedx-json, signature: optional }` (`daf8575f`, PR #24); verified 6/6 green on `go-tops-deep` run `51758287182` (coverage 92.83%, `crap.violations: []`, 31/31 required laws allow, 387/390 mutants killed, 3 explained, 0 unexplained).
+- Burned down all remaining whole-module mutation survivors from 60 to 0 unexplained (`408453e8`, PR #23), killing gaps with focused contract tests and clean stdlib simplifications (`cmp.Compare`, `min`) and recording 3 provably equivalent boundary mutants in `.go-tops/survivors.yaml`.
+- Decomposed the remaining 7 functions over CRAP cap 10 (`hack/mkarchive.run`, `report.Render`, `report.verdict`, `report.Document.ExitCode`, `kube.parseReadyz`, `config.exactKeys`) and covered `wait.RealClock.Sleep` with `testing/synctest` so every function has CRAP <= 10 (`aaf432dc`, PR #22).
+- Cleared all 82 non-`G-47` Go-TOPS findings (`aa3beeb4`, PR #21): 31/31 required laws allow, `cmd/scry` coverage 0% to 100%, `//nolint` suppressions 5 to 0 (0 `//tops:ack`), `os.OpenRoot` path confinement, `fakecluster.Fixture` and `kube.ProbeClient` renames (`ProbeClient.nodes` CRAP 4.0, `outfile.Write` CRAP 9.426), and deterministic closed-port and goroutine-teardown test hardening.
+- Cleared all 40 `G-47` (`modernize`) findings across 15 files with `classifyTLS` at CRAP 8.0 (`683ac1cd`, PR #20).
+
 ## [0.1.1] - 2026-11-25
 
 A consumer that validates documents against a pinned copy of `scry.status/v0` must refresh it before taking this release: documents have new fields.
