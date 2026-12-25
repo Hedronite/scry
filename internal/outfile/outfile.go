@@ -40,7 +40,7 @@ const Mode os.FileMode = 0o644
 // A path that is a symbolic link is replaced by the new file, not followed.
 //
 // Errors never contain path: callers print them.
-func Write(path string, data []byte) error {
+func Write(path string, data []byte) (err error) {
 	dir := filepath.Dir(path)
 	f, err := os.CreateTemp(dir, ".scry-out-*.tmp")
 	if err != nil {
@@ -50,21 +50,18 @@ func Write(path string, data []byte) error {
 	committed := false
 	defer func() {
 		if !committed {
-			_ = os.Remove(tmp)
+			err = errors.Join(err, scrub(os.Remove(tmp)))
 		}
 	}()
 
 	if _, err := f.Write(data); err != nil {
-		_ = f.Close()
-		return fmt.Errorf("write temp file: %w", scrub(err))
+		return closeTempFailure(f, fmt.Errorf("write temp file: %w", scrub(err)))
 	}
 	if err := f.Chmod(Mode); err != nil {
-		_ = f.Close()
-		return fmt.Errorf("set mode: %w", scrub(err))
+		return closeTempFailure(f, fmt.Errorf("set mode: %w", scrub(err)))
 	}
 	if err := f.Sync(); err != nil {
-		_ = f.Close()
-		return fmt.Errorf("sync temp file: %w", scrub(err))
+		return closeTempFailure(f, fmt.Errorf("sync temp file: %w", scrub(err)))
 	}
 	if err := f.Close(); err != nil {
 		return fmt.Errorf("close temp file: %w", scrub(err))
@@ -80,27 +77,34 @@ func Write(path string, data []byte) error {
 	return nil
 }
 
+func closeTempFailure(f *os.File, cause error) error {
+	return errors.Join(cause, scrub(f.Close()))
+}
+
 // syncDir fsyncs a directory so a completed rename survives a crash. It is a
 // variable so a test can make it fail.
 var syncDir = func(dir string) error {
-	d, err := os.Open(dir) //nolint:gosec // dir is the caller-chosen output directory
+	root, err := os.OpenRoot(dir)
 	if err != nil {
 		return err
 	}
-	if err := d.Sync(); err != nil {
-		_ = d.Close()
-		return err
+	d, openErr := root.Open(".")
+	if openErr != nil {
+		return errors.Join(openErr, root.Close(), errors.New("cannot open directory for sync"))
 	}
-	return d.Close()
+	syncErr := d.Sync()
+	closeFileErr := d.Close()
+	closeRootErr := root.Close()
+	return errors.Join(syncErr, closeFileErr, closeRootErr)
 }
 
 // scrub drops the path an *os.PathError or *os.LinkError carries, keeping the
 // operation and the errno, so nothing above can print a caller path.
 func scrub(err error) error {
-	switch e := err.(type) { //nolint:errorlint // only the outermost os error carries the path
-	case *os.PathError:
+	if e, ok := errors.AsType[*os.PathError](err); ok {
 		return fmt.Errorf("%s: %w", e.Op, e.Err)
-	case *os.LinkError:
+	}
+	if e, ok := errors.AsType[*os.LinkError](err); ok {
 		return fmt.Errorf("%s: %w", e.Op, e.Err)
 	}
 	return err

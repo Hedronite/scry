@@ -53,7 +53,9 @@ func TestMain(m *testing.M) {
 	}
 	cancel()
 	code := m.Run()
-	_ = os.RemoveAll(dir)
+	if err := os.RemoveAll(dir); err != nil {
+		code = 1
+	}
 	os.Exit(code)
 }
 
@@ -181,7 +183,7 @@ func wantSilent(t *testing.T, res result) result {
 }
 
 // newFake starts a scripted cluster and closes it with the test.
-func newFake(t *testing.T, opts fakecluster.Options) *fakecluster.Server {
+func newFake(t *testing.T, opts fakecluster.Options) *fakecluster.Fixture {
 	t.Helper()
 	srv, err := fakecluster.New(opts)
 	if err != nil {
@@ -192,7 +194,7 @@ func newFake(t *testing.T, opts fakecluster.Options) *fakecluster.Server {
 }
 
 // kubeconfig writes a kubeconfig for srv and returns its path.
-func kubeconfig(t *testing.T, srv *fakecluster.Server, mutate func(*clientcmdapi.Config)) string {
+func kubeconfig(t *testing.T, srv *fakecluster.Fixture, mutate func(*clientcmdapi.Config)) string {
 	t.Helper()
 	path, err := srv.Kubeconfig(filepath.Join(t.TempDir(), "kubeconfig"), mutate)
 	if err != nil {
@@ -213,7 +215,7 @@ var nodePath = regexp.MustCompile(`^/api/v1/nodes/[^/]+$`)
 
 // wantCleanWire asserts no watch, no non-GET, no unlisted path, and a fresh
 // connection per request (Connection: close).
-func wantCleanWire(t *testing.T, srv *fakecluster.Server) {
+func wantCleanWire(t *testing.T, srv *fakecluster.Fixture) {
 	t.Helper()
 	for _, req := range srv.Requests() {
 		if req.Method != "GET" {
@@ -255,7 +257,10 @@ func wantField(t *testing.T, doc map[string]any, want any, path ...string) {
 }
 
 func reasons(doc map[string]any) []string {
-	raw, _ := doc["reasons"].([]any)
+	raw, ok := doc["reasons"].([]any)
+	if !ok {
+		return nil
+	}
 	out := make([]string, 0, len(raw))
 	for _, r := range raw {
 		if s, ok := r.(string); ok {
@@ -398,12 +403,20 @@ func TestStatusRedNoNodes(t *testing.T) {
 	wantCleanWire(t, srv)
 }
 
+// refusedKubeconfig points at port 1 on loopback, which refuses connects
+// deterministically on test hosts, without racing a closed ephemeral listener.
+func refusedKubeconfig(t *testing.T) string {
+	t.Helper()
+	srv := newFake(t, fakecluster.Options{})
+	return kubeconfig(t, srv, func(config *clientcmdapi.Config) {
+		config.Clusters["cluster"].Server = "https://127.0.0.1:1"
+	})
+}
+
 // TestStatusExpectedDarkDown is the D2 declaration path: a refused connect on a
 // declared-dark apiserver is GREEN, not RED.
 func TestStatusExpectedDarkDown(t *testing.T) {
-	srv := newFake(t, fakecluster.Options{})
-	kc := kubeconfig(t, srv, nil)
-	srv.Close() // the connect refuses; refused is never retried
+	kc := refusedKubeconfig(t)
 
 	doc := wantOneDocument(t, wantExit(t, run(t, nil,
 		"status", "--json", "--kubeconfig", kc, "--expected", "dark"), 0))
@@ -416,9 +429,7 @@ func TestStatusExpectedDarkDown(t *testing.T) {
 
 // TestStatusLightDown is the same wire verdict without the declaration: RED.
 func TestStatusLightDown(t *testing.T) {
-	srv := newFake(t, fakecluster.Options{})
-	kc := kubeconfig(t, srv, nil)
-	srv.Close()
+	kc := refusedKubeconfig(t)
 
 	doc := wantOneDocument(t, wantExit(t, run(t, nil, "status", "--json", "--kubeconfig", kc), 2))
 	wantField(t, doc, true, "observed")
@@ -447,19 +458,19 @@ func TestConfigErrors(t *testing.T) {
 	cases := []struct {
 		name  string
 		label string
-		args  func(t *testing.T, srv *fakecluster.Server) ([]string, []string)
+		args  func(t *testing.T, srv *fakecluster.Fixture) ([]string, []string)
 	}{
 		{
 			name:  "no kubeconfig",
 			label: "kubeconfig_missing",
-			args: func(*testing.T, *fakecluster.Server) ([]string, []string) {
+			args: func(*testing.T, *fakecluster.Fixture) ([]string, []string) {
 				return []string{"status", "--json"}, nil
 			},
 		},
 		{
 			name:  "missing file",
 			label: "kubeconfig_missing",
-			args: func(t *testing.T, _ *fakecluster.Server) ([]string, []string) {
+			args: func(t *testing.T, _ *fakecluster.Fixture) ([]string, []string) {
 				missing := filepath.Join(t.TempDir(), "absent")
 				return []string{"status", "--json", "--kubeconfig", missing}, []string{missing}
 			},
@@ -467,7 +478,7 @@ func TestConfigErrors(t *testing.T) {
 		{
 			name:  "kubeconfig is a directory",
 			label: "kubeconfig_invalid",
-			args: func(t *testing.T, _ *fakecluster.Server) ([]string, []string) {
+			args: func(t *testing.T, _ *fakecluster.Fixture) ([]string, []string) {
 				dir := t.TempDir()
 				return []string{"status", "--json", "--kubeconfig", dir}, []string{dir}
 			},
@@ -475,7 +486,7 @@ func TestConfigErrors(t *testing.T) {
 		{
 			name:  "malformed kubeconfig",
 			label: "kubeconfig_invalid",
-			args: func(t *testing.T, _ *fakecluster.Server) ([]string, []string) {
+			args: func(t *testing.T, _ *fakecluster.Fixture) ([]string, []string) {
 				path := filepath.Join(t.TempDir(), "kubeconfig")
 				if err := os.WriteFile(path, []byte("clusters: [not: yaml"), 0o600); err != nil {
 					t.Fatalf("write: %v", err)
@@ -486,7 +497,7 @@ func TestConfigErrors(t *testing.T) {
 		{
 			name:  "exec auth",
 			label: "exec_auth_refused",
-			args: func(t *testing.T, srv *fakecluster.Server) ([]string, []string) {
+			args: func(t *testing.T, srv *fakecluster.Fixture) ([]string, []string) {
 				marker := filepath.Join(t.TempDir(), "exec-ran")
 				kc := kubeconfig(t, srv, func(cfg *clientcmdapi.Config) {
 					cfg.AuthInfos["user"] = &clientcmdapi.AuthInfo{
@@ -508,7 +519,7 @@ func TestConfigErrors(t *testing.T) {
 		{
 			name:  "auth provider",
 			label: "auth_provider_refused",
-			args: func(t *testing.T, srv *fakecluster.Server) ([]string, []string) {
+			args: func(t *testing.T, srv *fakecluster.Fixture) ([]string, []string) {
 				kc := kubeconfig(t, srv, func(cfg *clientcmdapi.Config) {
 					cfg.AuthInfos["user"] = &clientcmdapi.AuthInfo{
 						AuthProvider: &clientcmdapi.AuthProviderConfig{Name: "oidc"},
@@ -520,7 +531,7 @@ func TestConfigErrors(t *testing.T) {
 		{
 			name:  "insecure tls",
 			label: "insecure_tls_refused",
-			args: func(t *testing.T, srv *fakecluster.Server) ([]string, []string) {
+			args: func(t *testing.T, srv *fakecluster.Fixture) ([]string, []string) {
 				kc := kubeconfig(t, srv, func(cfg *clientcmdapi.Config) {
 					cfg.Clusters["cluster"].InsecureSkipTLSVerify = true
 				})
@@ -530,7 +541,7 @@ func TestConfigErrors(t *testing.T) {
 		{
 			name:  "plaintext server",
 			label: "kubeconfig_invalid",
-			args: func(t *testing.T, srv *fakecluster.Server) ([]string, []string) {
+			args: func(t *testing.T, srv *fakecluster.Fixture) ([]string, []string) {
 				kc := kubeconfig(t, srv, func(cfg *clientcmdapi.Config) {
 					cfg.Clusters["cluster"].Server = "http://127.0.0.1:1"
 				})
@@ -1126,7 +1137,11 @@ func TestOutWriteFailure(t *testing.T) {
 	if err := os.Chmod(dir, 0o555); err != nil {
 		t.Fatalf("chmod: %v", err)
 	}
-	t.Cleanup(func() { _ = os.Chmod(dir, 0o755) })
+	t.Cleanup(func() {
+		if restoreErr := os.Chmod(dir, 0o755); restoreErr != nil {
+			t.Errorf("restore directory permissions: %v", restoreErr)
+		}
+	})
 
 	res := wantExit(t, run(t, nil, "status", "--json", "--out", out, "--kubeconfig", kc), 3)
 	if res.stderr != "scry: cannot write the --out file\n" {

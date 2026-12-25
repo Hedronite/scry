@@ -1,9 +1,11 @@
 package kube
 
 import (
+	"errors"
 	"net/http"
 	"net/url"
 	"os"
+	"path/filepath"
 	"sort"
 	"strings"
 	"time"
@@ -38,11 +40,11 @@ type Options struct {
 	Timeout    time.Duration   // per request; zero means DefaultTimeout
 }
 
-// Client holds the allowlisted transport, the one typed client Scry uses, and the
+// ProbeClient holds the allowlisted transport, the one typed client Scry uses, and the
 // cluster identity the document carries. The client is the core v1 group alone:
 // the clientset aggregate and discovery are not linked, so the binary and the
 // module graph stay small.
-type Client struct {
+type ProbeClient struct {
 	base        *url.URL
 	http        *http.Client
 	nodesClient coreclient.CoreV1Interface
@@ -53,7 +55,7 @@ type Client struct {
 // New loads the kubeconfig, applies every refusal, and returns a client whose
 // only transport is the allowlist. Every failure is an *exitcode.Error; the
 // message never contains the kubeconfig path, the server URL or file contents.
-func New(o Options) (*Client, error) {
+func New(o Options) (*ProbeClient, error) {
 	timeout := o.Timeout
 	if timeout <= 0 {
 		timeout = DefaultTimeout
@@ -101,7 +103,7 @@ func New(o Options) (*Client, error) {
 	if o.Expected == report.Dark {
 		expected = report.Dark
 	}
-	return &Client{
+	return &ProbeClient{
 		base: base,
 		http: &http.Client{
 			Transport:     transport,
@@ -115,7 +117,7 @@ func New(o Options) (*Client, error) {
 }
 
 // Cluster is the identity the document carries.
-func (c *Client) Cluster() report.Cluster { return c.cluster }
+func (c *ProbeClient) Cluster() report.Cluster { return c.cluster }
 
 // load resolves the kubeconfig, refuses the auth kinds Scry will not use, and
 // returns the rest config plus the context name (used for the alias).
@@ -166,7 +168,7 @@ func load(o Options) (*rest.Config, string, error) {
 // opted in. There is no home-directory fallback in either case.
 func loadingRules(o Options) (*clientcmd.ClientConfigLoadingRules, error) {
 	if o.Kubeconfig != "" {
-		if _, err := os.Stat(o.Kubeconfig); err != nil {
+		if _, err := statInDir(o.Kubeconfig); err != nil {
 			return nil, exitcode.New(exitcode.KubeconfigMissing,
 				"--kubeconfig points at a file that cannot be read")
 		}
@@ -181,6 +183,21 @@ func loadingRules(o Options) (*clientcmd.ClientConfigLoadingRules, error) {
 	}
 	return nil, exitcode.New(exitcode.KubeconfigMissing,
 		"pass --kubeconfig <path> (or --allow-env-kubeconfig to read KUBECONFIG)")
+}
+
+// statInDir stats one path through an os.Root scoped to its parent directory,
+// preserving support for absolute and relative caller paths.
+func statInDir(path string) (os.FileInfo, error) {
+	root, err := os.OpenRoot(filepath.Dir(path))
+	if err != nil {
+		return nil, err
+	}
+	info, statErr := root.Stat(filepath.Base(path))
+	closeErr := root.Close()
+	if err := errors.Join(statErr, closeErr); err != nil {
+		return nil, err
+	}
+	return info, nil
 }
 
 // EnvKubeconfigs lists the files $KUBECONFIG names, split as loading splits it.

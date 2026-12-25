@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"regexp"
 	"testing"
@@ -13,7 +14,7 @@ import (
 func run(t *testing.T, args ...string) (code int, stdout, stderr string) {
 	t.Helper()
 	var o, e bytes.Buffer
-	code = Execute(args, Streams{Out: &o, Err: &e})
+	code = Execute(context.Background(), args, Streams{Out: &o, Err: &e})
 	return code, o.String(), e.String()
 }
 
@@ -66,7 +67,7 @@ func TestUsageErrorsExitEightWithoutDocument(t *testing.T) {
 
 // TestFlagSurfaceFrozen pins the K0 flag names (spec section 4.1).
 func TestFlagSurfaceFrozen(t *testing.T) {
-	root := NewRoot(Streams{Out: &bytes.Buffer{}, Err: &bytes.Buffer{}})
+	root := NewRoot(context.Background(), Streams{Out: &bytes.Buffer{}, Err: &bytes.Buffer{}})
 	want := map[string][]string{
 		"status":   {"kubeconfig", "allow-env-kubeconfig", "context", "cluster", "expected", "config", "json", "quiet", "valid-for"},
 		"wait":     {"kubeconfig", "allow-env-kubeconfig", "context", "cluster", "expected", "config", "json", "quiet", "for", "timeout", "valid-for"},
@@ -86,7 +87,10 @@ func TestFlagSurfaceFrozen(t *testing.T) {
 	}
 	for _, banned := range []string{"insecure-skip-tls-verify", "insecure", "token", "server", "namespace", "watch"} {
 		for name := range want {
-			cmd, _, _ := root.Find([]string{name})
+			cmd, _, err := root.Find([]string{name})
+			if err != nil {
+				t.Fatal(err)
+			}
 			if cmd.Flags().Lookup(banned) != nil {
 				t.Errorf("%s: banned flag --%s exists", name, banned)
 			}

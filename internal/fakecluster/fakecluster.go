@@ -134,14 +134,14 @@ func NodeList(nodes ...Node) string {
 	body, err := json.Marshal(list)
 	if err != nil {
 		// Only reachable with a non-JSON-encodable field, which this type cannot
-		// have; a panic here would be a fixture bug worth seeing.
-		panic(err)
+		// have; return the empty node list rather than panicking in a fixture.
+		return `{"apiVersion":"v1","kind":"NodeList","items":[]}`
 	}
 	return string(body)
 }
 
-// Server is one running fixture.
-type Server struct {
+// Fixture is one running fixture.
+type Fixture struct {
 	srv         *httptest.Server
 	caPEM       []byte
 	mu          sync.Mutex
@@ -150,21 +150,21 @@ type Server struct {
 }
 
 // URL is the fixture's base URL: https on a loopback address.
-func (s *Server) URL() string { return s.srv.URL }
+func (s *Fixture) URL() string { return s.srv.URL }
 
 // CAPEM is the fixture's certificate authority, PEM encoded: exactly what a
 // kubeconfig needs to trust it.
-func (s *Server) CAPEM() []byte { return s.caPEM }
+func (s *Fixture) CAPEM() []byte { return s.caPEM }
 
 type connectionKey struct{}
 
 // New starts the fixture on the loopback interface with a fresh CA.
-func New(opts Options) (*Server, error) {
+func New(opts Options) (*Fixture, error) {
 	caPEM, leaf, err := serverCertificate()
 	if err != nil {
 		return nil, err
 	}
-	s := &Server{caPEM: caPEM}
+	s := &Fixture{caPEM: caPEM}
 	srv := httptest.NewUnstartedServer(http.HandlerFunc(s.serve(opts)))
 	srv.TLS = &tls.Config{Certificates: []tls.Certificate{leaf}, MinVersion: tls.VersionTLS12}
 	srv.Config.ConnContext = func(ctx context.Context, _ net.Conn) context.Context {
@@ -176,14 +176,14 @@ func New(opts Options) (*Server, error) {
 }
 
 // Requests returns a copy of the request log in arrival order.
-func (s *Server) Requests() []Request {
+func (s *Fixture) Requests() []Request {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return append([]Request(nil), s.requests...)
 }
 
 // Paths returns the logged request paths in arrival order.
-func (s *Server) Paths() []string {
+func (s *Fixture) Paths() []string {
 	requests := s.Requests()
 	paths := make([]string, 0, len(requests))
 	for _, request := range requests {
@@ -193,7 +193,7 @@ func (s *Server) Paths() []string {
 }
 
 // Count returns how many requests reached the given path.
-func (s *Server) Count(path string) int {
+func (s *Fixture) Count(path string) int {
 	count := 0
 	for _, request := range s.Requests() {
 		if request.Path == path {
@@ -204,12 +204,12 @@ func (s *Server) Count(path string) int {
 }
 
 // Connections returns how many connections the fixture accepted.
-func (s *Server) Connections() int { return int(s.connections.Load()) }
+func (s *Fixture) Connections() int { return int(s.connections.Load()) }
 
 // Kubeconfig writes a kubeconfig for this fixture at path and returns it. The
 // mutate hook may replace or adjust anything, which is how refusal tests script
 // an exec plugin, an auth provider, insecure TLS or a proxy.
-func (s *Server) Kubeconfig(path string, mutate func(*clientcmdapi.Config)) (string, error) {
+func (s *Fixture) Kubeconfig(path string, mutate func(*clientcmdapi.Config)) (string, error) {
 	config := clientcmdapi.Config{
 		Clusters: map[string]*clientcmdapi.Cluster{
 			"cluster": {Server: s.srv.URL, CertificateAuthorityData: s.caPEM},
@@ -232,9 +232,9 @@ func (s *Server) Kubeconfig(path string, mutate func(*clientcmdapi.Config)) (str
 }
 
 // Close stops the fixture.
-func (s *Server) Close() { s.srv.Close() }
+func (s *Fixture) Close() { s.srv.Close() }
 
-func (s *Server) serve(opts Options) http.HandlerFunc {
+func (s *Fixture) serve(opts Options) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		s.record(r)
 		if opts.Handle != nil && opts.Handle(w, r) {
@@ -265,12 +265,21 @@ func (s *Server) serve(opts Options) http.HandlerFunc {
 			w.Header().Set("Content-Type", contentType)
 		}
 		w.WriteHeader(status)
-		_, _ = w.Write([]byte(reply.Body))
+		writeFixtureBody(w, reply.Body)
 	}
 }
 
-func (s *Server) record(r *http.Request) {
-	connection, _ := r.Context().Value(connectionKey{}).(int)
+func writeFixtureBody(w http.ResponseWriter, body string) {
+	if _, err := w.Write([]byte(body)); err != nil {
+		http.Error(w, "fixture write failed", http.StatusInternalServerError)
+	}
+}
+
+func (s *Fixture) record(r *http.Request) {
+	connection, ok := r.Context().Value(connectionKey{}).(int)
+	if !ok {
+		connection = 0
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.requests = append(s.requests, Request{

@@ -145,7 +145,10 @@ func withDialTrace(ctx context.Context, t *dialTrace) context.Context {
 }
 
 func dialTraceFrom(ctx context.Context) *dialTrace {
-	t, _ := ctx.Value(dialTraceKey{}).(*dialTrace)
+	t, ok := ctx.Value(dialTraceKey{}).(*dialTrace)
+	if !ok {
+		return nil
+	}
 	return t
 }
 

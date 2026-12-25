@@ -42,6 +42,24 @@ func full() report.Document {
 	}
 }
 
+func testObject(t *testing.T, v any) map[string]any {
+	t.Helper()
+	m, ok := v.(map[string]any)
+	if !ok {
+		t.Fatalf("value is %T, want object", v)
+	}
+	return m
+}
+
+func testArray(t *testing.T, v any) []any {
+	t.Helper()
+	a, ok := v.([]any)
+	if !ok {
+		t.Fatalf("value is %T, want array", v)
+	}
+	return a
+}
+
 func mustJSON(t *testing.T, v any) []byte {
 	t.Helper()
 	b, err := json.Marshal(v)
@@ -103,8 +121,8 @@ func TestInvalidDocumentsRejected(t *testing.T) {
 		"observed with error": mutate(func(m map[string]any) {
 			m["error"] = map[string]any{"code": "internal", "message": "x"}
 		}),
-		"alias is a url":       mutate(func(m map[string]any) { m["cluster"].(map[string]any)["alias"] = "https://x.example" }),
-		"alias too long":       mutate(func(m map[string]any) { m["cluster"].(map[string]any)["alias"] = strings.Repeat("a", 33) }),
+		"alias is a url":       mutate(func(m map[string]any) { testObject(t, m["cluster"])["alias"] = "https://x.example" }),
+		"alias too long":       mutate(func(m map[string]any) { testObject(t, m["cluster"])["alias"] = strings.Repeat("a", 33) }),
 		"bad severity":         mutate(func(m map[string]any) { m["severity"] = "ORANGE" }),
 		"zero valid_for":       mutate(func(m map[string]any) { m["valid_for"] = 0 }),
 		"duration valid_for":   mutate(func(m map[string]any) { m["valid_for"] = "60s" }),
@@ -112,13 +130,14 @@ func TestInvalidDocumentsRejected(t *testing.T) {
 		"bad declaration":      mutate(func(m map[string]any) { m["declaration"] = "sha256:abc" }),
 		"numeric declaration":  mutate(func(m map[string]any) { m["declaration"] = 7 }),
 		"bad reason":           mutate(func(m map[string]any) { m["reasons"] = []string{"made_up"} }),
-		"bad result":           mutate(func(m map[string]any) { m["apiserver"].(map[string]any)["result"] = "maybe" }),
+		"bad result":           mutate(func(m map[string]any) { testObject(t, m["apiserver"])["result"] = "maybe" }),
 		"bad schema const":     mutate(func(m map[string]any) { m["schema"] = "scry.status/v1" }),
 		"non-utc time":         mutate(func(m map[string]any) { m["generated_at"] = "2026-11-13T15:00:00-05:00" }),
 		"node reason over 120": mutate(func(m map[string]any) {
-			m["nodes"].(map[string]any)["items"].([]any)[0].(map[string]any)["reason"] = strings.Repeat("r", 121)
+			items := testArray(t, testObject(t, m["nodes"])["items"])
+			testObject(t, items[0])["reason"] = strings.Repeat("r", 121)
 		}),
-		"nested unknown field": mutate(func(m map[string]any) { m["apiserver"].(map[string]any)["url"] = "x" }),
+		"nested unknown field": mutate(func(m map[string]any) { testObject(t, m["apiserver"])["url"] = "x" }),
 	}
 	for name, b := range cases {
 		if err := schematest.Status(b); err == nil {

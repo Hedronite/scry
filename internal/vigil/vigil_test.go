@@ -205,9 +205,14 @@ func TestMappingMatchesGoldens(t *testing.T) {
 			}
 			got := mapScry(t, read(t, statusDir+"/"+name+".json"))
 			// Normalise through JSON so numbers compare as numbers.
-			b, _ := json.Marshal(got)
+			b, err := json.Marshal(got)
+			if err != nil {
+				t.Fatal(err)
+			}
 			var gotN map[string]any
-			_ = json.Unmarshal(b, &gotN)
+			if err := json.Unmarshal(b, &gotN); err != nil {
+				t.Fatal(err)
+			}
 			if !reflect.DeepEqual(gotN, want) {
 				t.Fatalf("mapping differs\n got: %s\nwant: %s", b, read(t, goldenDir+"/"+name+".scry.json"))
 			}
@@ -250,7 +255,10 @@ func TestReasonsFitVigilPattern(t *testing.T) {
 		t.Fatal("no reasons")
 	}
 	for _, r := range reasons {
-		b, _ := json.Marshal(string(r))
+		b, err := json.Marshal(string(r))
+		if err != nil {
+			t.Fatal(err)
+		}
 		if err := validate(t, reason, b); err != nil {
 			t.Errorf("reason %q does not fit Vigil's reason pattern: %v", r, err)
 		}
@@ -301,7 +309,10 @@ func TestGeneratedAtFitsVigilTimestamp(t *testing.T) {
 		if err := json.Unmarshal(read(t, statusDir+"/"+name+".json"), &d); err != nil {
 			t.Fatal(err)
 		}
-		b, _ := json.Marshal(d.GeneratedAt)
+		b, err := json.Marshal(d.GeneratedAt)
+		if err != nil {
+			t.Fatal(err)
+		}
 		if err := validate(t, ts, b); err != nil {
 			t.Errorf("%s: generated_at %q: %v", name, d.GeneratedAt, err)
 		}
@@ -313,8 +324,13 @@ func TestGeneratedAtFitsVigilTimestamp(t *testing.T) {
 	var d struct {
 		GeneratedAt string `json:"generated_at"`
 	}
-	_ = json.Unmarshal(b, &d)
-	enc, _ := json.Marshal(d.GeneratedAt)
+	if err := json.Unmarshal(b, &d); err != nil {
+		t.Fatal(err)
+	}
+	enc, err := json.Marshal(d.GeneratedAt)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if err := validate(t, ts, enc); err != nil {
 		t.Errorf("Scry's own encoding %q: %v", d.GeneratedAt, err)
 	}

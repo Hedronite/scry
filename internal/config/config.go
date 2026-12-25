@@ -106,10 +106,13 @@ func Load(path string) (*Config, error) {
 	if err != nil {
 		return nil, exitcode.Wrap(exitcode.ConfigInvalid, err, "cannot read the config file given with --config")
 	}
-	defer func() { _ = f.Close() }()
-	data, err := io.ReadAll(io.LimitReader(f, maxFileBytes+1))
-	if err != nil {
-		return nil, exitcode.Wrap(exitcode.ConfigInvalid, err, "cannot read the config file given with --config")
+	data, readErr := io.ReadAll(io.LimitReader(f, maxFileBytes+1))
+	closeErr := f.Close()
+	if readErr != nil {
+		return nil, exitcode.Wrap(exitcode.ConfigInvalid, readErr, "cannot read the config file given with --config")
+	}
+	if closeErr != nil {
+		return nil, exitcode.Wrap(exitcode.ConfigInvalid, closeErr, "cannot read the config file given with --config")
 	}
 	return Parse(data)
 }

@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"context"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -14,9 +15,13 @@ import (
 // The two budgets of R7, measured through the real command body rather than a
 // stub observer: a status run against a loopback TLS fixture must finish well
 // inside 200 ms, and it must leave no goroutine behind.
-const statusBudget = 200 * time.Millisecond
+const (
+	statusBudget          = 200 * time.Millisecond
+	goroutineWaitTimeout  = 5 * time.Second
+	goroutinePollInterval = 10 * time.Millisecond
+)
 
-func perfFixture(t *testing.T) string {
+func perfFixtureServer(t *testing.T) (*fakecluster.Fixture, string) {
 	t.Helper()
 	server, err := fakecluster.New(fakecluster.Options{})
 	if err != nil {
@@ -27,6 +32,12 @@ func perfFixture(t *testing.T) string {
 	if _, err := server.Kubeconfig(path, nil); err != nil {
 		t.Fatalf("kubeconfig: %v", err)
 	}
+	return server, path
+}
+
+func perfFixture(t *testing.T) string {
+	t.Helper()
+	_, path := perfFixtureServer(t)
 	return path
 }
 
@@ -36,7 +47,7 @@ func perfStatus(t *testing.T, kubeconfig string) time.Duration {
 	var out, errOut bytes.Buffer
 	args := []string{"status", "--kubeconfig", kubeconfig, "--json"}
 	start := time.Now()
-	code := Execute(args, Streams{Out: &out, Err: &errOut})
+	code := Execute(context.Background(), args, Streams{Out: &out, Err: &errOut})
 	elapsed := time.Since(start)
 	if code != 0 {
 		t.Fatalf("status exited %d: %s", code, errOut.String())
@@ -51,6 +62,36 @@ func median(durations []time.Duration) time.Duration {
 	ordered := slices.Clone(durations)
 	slices.Sort(ordered)
 	return ordered[len(ordered)/2]
+}
+
+func waitForGoroutines(t *testing.T, baseline, runs int) {
+	t.Helper()
+	if after := runtime.NumGoroutine(); after <= baseline {
+		t.Logf("goroutines: baseline %d, after %d runs %d", baseline, runs, after)
+		return
+	}
+	// net/http retires one-shot persistConn readLoop/writeLoop goroutines
+	// asynchronously after resp.Body.Close returns (TLS close_notify write and
+	// FD.Close can stay mid-syscall under load). Wait under a bounded context
+	// timeout guard rather than time.Sleep or a Gosched spin loop.
+	ctx, cancel := context.WithTimeout(t.Context(), goroutineWaitTimeout)
+	defer cancel()
+	ticker := time.NewTicker(goroutinePollInterval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			after := runtime.NumGoroutine()
+			buf := make([]byte, 1<<16)
+			n := runtime.Stack(buf, true)
+			t.Fatalf("goroutines: baseline %d, after %d runs %d\n%s", baseline, runs, after, buf[:n])
+		case <-ticker.C:
+			if after := runtime.NumGoroutine(); after <= baseline {
+				t.Logf("goroutines: baseline %d, after %d runs %d", baseline, runs, after)
+				return
+			}
+		}
+	}
 }
 
 func TestStatusStaysUnderBudget(t *testing.T) {
@@ -72,31 +113,19 @@ func TestStatusStaysUnderBudget(t *testing.T) {
 }
 
 func TestStatusLeavesNoGoroutineBehind(t *testing.T) {
-	kubeconfig := perfFixture(t)
-	// A warm-up run lets the TLS stack and the fixture settle before the
-	// baseline is taken; the budget is about what status itself leaves running.
+	baseline := runtime.NumGoroutine()
+	server, kubeconfig := perfFixtureServer(t)
+	// One warm-up run exercises TLS and one-time setup against the fixture
+	// before the repeated runs.
 	perfStatus(t, kubeconfig)
 
-	baseline := runtime.NumGoroutine()
 	const runs = 5
 	for range runs {
 		perfStatus(t, kubeconfig)
 	}
 
-	// Connection goroutines retire asynchronously, so poll briefly rather than
-	// demanding an instant return; anything that outlives this window is a leak.
-	deadline := time.Now().Add(2 * time.Second)
-	for {
-		after := runtime.NumGoroutine()
-		if after <= baseline {
-			t.Logf("goroutines: baseline %d, after %d runs %d", baseline, runs, after)
-			return
-		}
-		if time.Now().After(deadline) {
-			buf := make([]byte, 1<<16)
-			n := runtime.Stack(buf, true)
-			t.Fatalf("goroutines: baseline %d, after %d runs %d\n%s", baseline, runs, after, buf[:n])
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
+	// Stop the loopback fixture first so httptest waits for every server
+	// handler goroutine to exit before verifying client teardown.
+	server.Close()
+	waitForGoroutines(t, baseline, runs)
 }

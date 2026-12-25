@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"runtime"
@@ -25,7 +26,7 @@ var (
 	commit  = ""
 )
 
-func newStatus(s Streams) *cobra.Command {
+func newStatus(ctx context.Context, s Streams) *cobra.Command {
 	var (
 		c   Common
 		out string
@@ -37,7 +38,7 @@ func newStatus(s Streams) *cobra.Command {
 		Example: statusExample,
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			return runStatus(cmd.Context(), s, &c, outOpt{set: cmd.Flags().Changed("out"), path: out})
+			return runStatus(ctx, s, &c, outOpt{set: cmd.Flags().Changed("out"), path: out})
 		},
 	}
 	c.bind(cmd)
@@ -45,7 +46,7 @@ func newStatus(s Streams) *cobra.Command {
 	return cmd
 }
 
-func newWait(s Streams) *cobra.Command {
+func newWait(ctx context.Context, s Streams) *cobra.Command {
 	var (
 		c       Common
 		forWhat string
@@ -58,7 +59,7 @@ func newWait(s Streams) *cobra.Command {
 		Example: waitExample,
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			return runWait(cmd.Context(), s, &c, forWhat, timeout)
+			return runWait(ctx, s, &c, forWhat, timeout)
 		},
 	}
 	c.bind(cmd)
@@ -85,7 +86,9 @@ func newValidate(s Streams) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			_, _ = fmt.Fprintf(s.Out, "ok: %s, clusters: %d\n", config.SchemaV0, len(cfg.Clusters))
+			if _, err := fmt.Fprintf(s.Out, "ok: %s, clusters: %d\n", config.SchemaV0, len(cfg.Clusters)); err != nil {
+				return exitcode.Wrap(exitcode.InternalError, err, "cannot write output")
+			}
 			return nil
 		},
 	}
@@ -133,10 +136,14 @@ func newVersion(s Streams) *cobra.Command {
 				if err != nil {
 					return exitcode.Wrap(exitcode.InternalError, err, "cannot encode version")
 				}
-				_, _ = fmt.Fprintf(s.Out, "%s\n", b)
+				if _, err := fmt.Fprintf(s.Out, "%s\n", b); err != nil {
+					return exitcode.Wrap(exitcode.InternalError, err, "cannot write output")
+				}
 				return nil
 			}
-			_, _ = fmt.Fprintf(s.Out, "scry %s (%s)\n", v.Version, v.Commit)
+			if _, err := fmt.Fprintf(s.Out, "scry %s (%s)\n", v.Version, v.Commit); err != nil {
+				return exitcode.Wrap(exitcode.InternalError, err, "cannot write output")
+			}
 			return nil
 		},
 	}

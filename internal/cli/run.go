@@ -18,7 +18,7 @@ import (
 	"github.com/Hedronite/scry/internal/wait"
 )
 
-// Observer is one cluster Scry can observe. *kube.Client implements it.
+// Observer is one cluster Scry can observe. *kube.ProbeClient implements it.
 type Observer interface {
 	wait.Observer
 	Cluster() report.Cluster
@@ -118,22 +118,43 @@ func (c *Common) stamp(d report.Document) report.Document {
 func emit(s Streams, c *Common, d report.Document, extra error) error {
 	d = c.stamp(d)
 	if !c.Quiet {
-		switch {
-		case c.JSON:
-			b, err := marshalDoc(d)
-			if err != nil {
-				return exitcode.Wrap(exitcode.InternalError, err, "cannot encode the document")
-			}
-			_, _ = s.Out.Write(b)
-		default:
-			_, _ = fmt.Fprintln(s.Out, report.Render(d))
+		if err := emitDocument(s, c, d); err != nil {
+			return err
 		}
-		if e, ok := exitcode.Of(extra); ok && len(e.Available) > 0 {
-			_, _ = fmt.Fprintf(s.Err, "available: %s\n", strings.Join(e.Available, ", "))
+		if err := emitAvailable(s, extra); err != nil {
+			return err
 		}
 	}
 	if code := d.ExitCode(); code != exitcode.Green {
 		return &exitcode.Error{Code: code}
+	}
+	return nil
+}
+
+func emitDocument(s Streams, c *Common, d report.Document) error {
+	if c.JSON {
+		b, err := marshalDoc(d)
+		if err != nil {
+			return exitcode.Wrap(exitcode.InternalError, err, "cannot encode the document")
+		}
+		if _, err := s.Out.Write(b); err != nil {
+			return exitcode.Wrap(exitcode.InternalError, err, "cannot write the document")
+		}
+		return nil
+	}
+	if _, err := fmt.Fprintln(s.Out, report.Render(d)); err != nil {
+		return exitcode.Wrap(exitcode.InternalError, err, "cannot write the document")
+	}
+	return nil
+}
+
+func emitAvailable(s Streams, extra error) error {
+	e, ok := exitcode.Of(extra)
+	if !ok || len(e.Available) == 0 {
+		return nil
+	}
+	if _, err := fmt.Fprintf(s.Err, "available: %s\n", strings.Join(e.Available, ", ")); err != nil {
+		return exitcode.Wrap(exitcode.InternalError, err, "cannot write available contexts")
 	}
 	return nil
 }
@@ -209,7 +230,7 @@ const maxLinks = 40
 // the links in it are resolved: "link/.." is not the directory holding link.
 func canonical(path string) (string, error) {
 	for range maxLinks {
-		target, err := os.Readlink(path)
+		target, err := readlinkInDir(path)
 		if err != nil {
 			break // not a link, or nothing there
 		}
@@ -235,6 +256,24 @@ func canonical(path string) (string, error) {
 	return filepath.Abs(path)
 }
 
+// readlinkInDir reads one symbolic link through an os.Root scoped to its parent
+// directory, preserving support for absolute and relative caller paths.
+func readlinkInDir(path string) (string, error) {
+	root, err := os.OpenRoot(filepath.Dir(path))
+	if err != nil {
+		return "", err
+	}
+	target, linkErr := root.Readlink(filepath.Base(path))
+	closeErr := root.Close()
+	if linkErr != nil {
+		return "", linkErr
+	}
+	if closeErr != nil {
+		return "", closeErr
+	}
+	return target, nil
+}
+
 // publishable reports whether a document goes to the --out file: exits 0, 1, 2
 // (observed) and 4, 5, 6 (unobserved). Exits 3, 7 and 8 write nothing, so the
 // last file stays and its reader ages it into stale.
@@ -246,6 +285,26 @@ func publishable(d report.Document) bool {
 		return false
 	}
 	return false
+}
+
+func warnDirSync(s Streams, quiet bool) error {
+	if quiet {
+		return nil
+	}
+	if _, err := fmt.Fprintln(s.Err, "scry: warning: the --out file was written but the directory sync failed"); err != nil {
+		return exitcode.Wrap(exitcode.InternalError, err, "cannot write warning")
+	}
+	return nil
+}
+
+func reportOutWriteError(s Streams, quiet bool, message string) error {
+	if quiet {
+		return nil
+	}
+	if _, err := fmt.Fprintf(s.Err, "scry: %s\n", message); err != nil {
+		return exitcode.Wrap(exitcode.InternalError, err, "cannot write error message")
+	}
+	return nil
 }
 
 // finishStatus writes the --out file when the document qualifies, then emits.
@@ -262,15 +321,15 @@ func finishStatus(s Streams, c *Common, o outOpt, d report.Document, extra error
 			// The rename succeeded, so the new file is in place and the exit
 			// code stays what the status result says. Only crash durability of
 			// the rename is unconfirmed: say so, never fail on it.
-			if !c.Quiet {
-				_, _ = fmt.Fprintln(s.Err, "scry: warning: the --out file was written but the directory sync failed")
+			if err := warnDirSync(s, c.Quiet); err != nil {
+				return err
 			}
 			err = nil
 		}
 		if err != nil {
 			e := exitcode.Wrap(exitcode.OutWriteFailed, err, "cannot write the --out file")
-			if !c.Quiet {
-				_, _ = fmt.Fprintf(s.Err, "scry: %s\n", e.Message)
+			if err := reportOutWriteError(s, c.Quiet, e.Message); err != nil {
+				return err
 			}
 			d, extra = failureDoc(d.Cluster, e), e
 		}

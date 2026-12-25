@@ -3,6 +3,7 @@ package kube
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/url"
@@ -36,7 +37,7 @@ type attempt struct {
 
 // Observe gathers the three signals and returns raw evidence. It stops early
 // when a later request could not add anything.
-func (c *Client) Observe(ctx context.Context) report.Observation {
+func (c *ProbeClient) Observe(ctx context.Context) report.Observation {
 	obs := report.Observation{Cluster: c.cluster}
 
 	answer := c.get(ctx, readyzPath, url.Values{"verbose": {"true"}})
@@ -81,7 +82,7 @@ func (c *Client) Observe(ctx context.Context) report.Observation {
 
 // get performs one request and retries once when the peer went silent. A refused
 // connect is never retried: it will refuse again.
-func (c *Client) get(ctx context.Context, path string, query url.Values) attempt {
+func (c *ProbeClient) get(ctx context.Context, path string, query url.Values) attempt {
 	first := c.getOnce(ctx, path, query)
 	if first.failure == nil || first.result != report.Unknown {
 		return first
@@ -89,7 +90,7 @@ func (c *Client) get(ctx context.Context, path string, query url.Values) attempt
 	return c.getOnce(ctx, path, query)
 }
 
-func (c *Client) getOnce(ctx context.Context, path string, query url.Values) attempt {
+func (c *ProbeClient) getOnce(ctx context.Context, path string, query url.Values) attempt {
 	trace := &dialTrace{}
 	requestCtx, cancel := context.WithTimeout(withDialTrace(ctx, trace), c.timeout)
 	defer cancel()
@@ -112,11 +113,10 @@ func (c *Client) getOnce(ctx context.Context, path string, query url.Values) att
 		out := classifyTransportError(err, trace)
 		return attempt{result: out.result, failure: out.failure}
 	}
-	defer func() { _ = resp.Body.Close() }()
-
-	body, err := io.ReadAll(io.LimitReader(resp.Body, maxBodyBytes))
+	body, readErr := io.ReadAll(io.LimitReader(resp.Body, maxBodyBytes))
+	closeErr := resp.Body.Close()
 	latency := time.Since(start).Milliseconds()
-	if err != nil {
+	if err := errors.Join(readErr, closeErr); err != nil {
 		out := classifyTransportError(err, trace)
 		return attempt{result: out.result, failure: out.failure}
 	}
@@ -125,7 +125,7 @@ func (c *Client) getOnce(ctx context.Context, path string, query url.Values) att
 
 // server reads GET /version. It is diagnostic: a failure leaves Server nil and
 // never changes the verdict.
-func (c *Client) server(ctx context.Context) *report.Server {
+func (c *ProbeClient) server(ctx context.Context) *report.Server {
 	answer := c.get(ctx, versionPath, nil)
 	if answer.failure != nil || answer.status != http.StatusOK {
 		return nil
@@ -148,7 +148,7 @@ func (c *Client) server(ctx context.Context) *report.Server {
 }
 
 // nodes lists nodes. Node conditions are the only real readiness signal h3s has.
-func (c *Client) nodes(ctx context.Context) (*report.Nodes, *exitcode.Error) {
+func (c *ProbeClient) nodes(ctx context.Context) (*report.Nodes, *exitcode.Error) {
 	requestCtx, cancel := context.WithTimeout(ctx, c.timeout)
 	defer cancel()
 
@@ -158,27 +158,7 @@ func (c *Client) nodes(ctx context.Context) (*report.Nodes, *exitcode.Error) {
 	}
 	nodes := &report.Nodes{Total: len(list.Items), Items: make([]report.Node, 0, len(list.Items))}
 	for i := range list.Items {
-		item := &list.Items[i]
-		node := report.Node{Name: clampString(item.Name, maxNodeName)}
-		for _, condition := range item.Status.Conditions {
-			switch condition.Type {
-			case corev1.NodeReady:
-				// Unknown is its own verdict: the node has stopped reporting, so it
-				// is not ready, but it has not failed either.
-				switch condition.Status {
-				case corev1.ConditionTrue:
-					node.Ready = true
-				case corev1.ConditionUnknown:
-					node.Unknown = true
-				case corev1.ConditionFalse:
-				default:
-				}
-				node.Reason = clampString(condition.Reason, report.MaxReasonLen)
-			case corev1.NodeNetworkUnavailable:
-				node.NetworkUnavailable = node.NetworkUnavailable || condition.Status == corev1.ConditionTrue
-			default:
-			}
-		}
+		node := nodeFromItem(&list.Items[i])
 		if node.Ready {
 			nodes.Ready++
 		}
@@ -186,6 +166,39 @@ func (c *Client) nodes(ctx context.Context) (*report.Nodes, *exitcode.Error) {
 	}
 	sort.SliceStable(nodes.Items, func(i, j int) bool { return nodes.Items[i].Name < nodes.Items[j].Name })
 	return nodes, nil
+}
+
+// nodeFromItem turns one wire node into the report shape.
+func nodeFromItem(item *corev1.Node) report.Node {
+	node := report.Node{Name: clampString(item.Name, maxNodeName)}
+	for _, condition := range item.Status.Conditions {
+		applyNodeCondition(&node, condition)
+	}
+	return node
+}
+
+func applyNodeCondition(node *report.Node, condition corev1.NodeCondition) {
+	switch condition.Type {
+	case corev1.NodeReady:
+		applyReadyCondition(node, condition)
+	case corev1.NodeNetworkUnavailable:
+		node.NetworkUnavailable = node.NetworkUnavailable || condition.Status == corev1.ConditionTrue
+	default:
+	}
+}
+
+func applyReadyCondition(node *report.Node, condition corev1.NodeCondition) {
+	// Unknown is its own verdict: the node has stopped reporting, so it is not
+	// ready, but it has not failed either.
+	switch condition.Status {
+	case corev1.ConditionTrue:
+		node.Ready = true
+	case corev1.ConditionUnknown:
+		node.Unknown = true
+	case corev1.ConditionFalse:
+	default:
+	}
+	node.Reason = clampString(condition.Reason, report.MaxReasonLen)
 }
 
 func authReason(status int) (exitcode.Reason, bool) {

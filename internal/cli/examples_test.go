@@ -85,19 +85,25 @@ func plistArgs(t *testing.T) (args []string, interval string) {
 		switch se.Name.Local {
 		case "key":
 			var k string
-			_ = dec.DecodeElement(&k, &se)
+			if err := dec.DecodeElement(&k, &se); err != nil {
+				t.Fatalf("plist key: %v", err)
+			}
 			key, inArgs = k, false
 		case "array":
 			inArgs = key == "ProgramArguments"
 		case "string":
 			var v string
-			_ = dec.DecodeElement(&v, &se)
+			if err := dec.DecodeElement(&v, &se); err != nil {
+				t.Fatalf("plist string: %v", err)
+			}
 			if inArgs {
 				args = append(args, v)
 			}
 		case "integer":
 			var v string
-			_ = dec.DecodeElement(&v, &se)
+			if err := dec.DecodeElement(&v, &se); err != nil {
+				t.Fatalf("plist integer: %v", err)
+			}
 			if key == "StartInterval" {
 				interval = v
 			}
