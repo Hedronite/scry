@@ -38,7 +38,10 @@ func TestParseGood(t *testing.T) {
 	if err != nil || one.Expected != report.Dark || one.Timeout != 2*time.Second {
 		t.Fatalf("lab-one = %+v, %v", one, err)
 	}
-	two, _ := c.Lookup("lab-two")
+	two, err := c.Lookup("lab-two")
+	if err != nil {
+		t.Fatalf("lab-two: %v", err)
+	}
 	if two.Expected != report.Light || two.Timeout != 5*time.Second {
 		t.Fatalf("defaults wrong: %+v", two)
 	}
@@ -76,24 +79,30 @@ func TestParseRejects(t *testing.T) {
 // TestErrorsDoNotEchoContent: a secret-looking value in a rejected file must
 // not appear in the error text.
 func TestErrorsDoNotEchoContent(t *testing.T) {
-	_, err := Parse([]byte("schema='scry.config/v0'\n[[cluster]]\nalias='a'\nkubeconfig='/k'\ntoken='SECRETVALUE123'\n"))
-	if err == nil || strings.Contains(err.Error(), "SECRETVALUE123") {
-		t.Fatalf("err = %v", err)
-	}
-	_, err = Parse([]byte("x = 'SECRETVALUE123' = ="))
-	if err == nil || strings.Contains(err.Error(), "SECRETVALUE123") {
-		t.Fatalf("err = %v", err)
+	for _, in := range []string{
+		"schema='scry.config/v0'\n[[cluster]]\nalias='a'\nkubeconfig='/k'\ntoken='SECRETVALUE123'\n",
+		"x = 'SECRETVALUE123' = =",
+	} {
+		_, err := Parse([]byte(in))
+		e, ok := exitcode.Of(err)
+		if !ok || exitcode.CodeOf(err) != exitcode.Config {
+			t.Fatalf("err = %v, want a typed config error", err)
+		}
+		if strings.Contains(e.Message, "SECRETVALUE123") {
+			t.Fatalf("message leaks content: %q", e.Message)
+		}
 	}
 }
 
 func TestLoadMissingFileHidesPath(t *testing.T) {
 	p := filepath.Join(t.TempDir(), "private-name.toml")
 	_, err := Load(p)
-	if err == nil || strings.Contains(err.Error(), "private-name") {
-		t.Fatalf("err = %v", err)
+	e, ok := exitcode.Of(err)
+	if !ok || exitcode.CodeOf(err) != exitcode.Config {
+		t.Fatalf("err = %v, want a typed config error", err)
 	}
-	if exitcode.CodeOf(err) != exitcode.Config {
-		t.Fatalf("code = %d", exitcode.CodeOf(err))
+	if strings.Contains(e.Message, "private-name") {
+		t.Fatalf("message leaks the path: %q", e.Message)
 	}
 }
 
@@ -107,9 +116,31 @@ func TestLoadFile(t *testing.T) {
 	}
 }
 
+func TestLoadSizeBoundary(t *testing.T) {
+	head := "schema = \"scry.config/v0\"\n"
+	maxBody := head + strings.Repeat("\n", maxFileBytes-len(head))
+	maxPath := filepath.Join(t.TempDir(), "max.toml")
+	if err := os.WriteFile(maxPath, []byte(maxBody), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Load(maxPath); err != nil {
+		t.Fatalf("valid file at maxFileBytes was rejected: %v", err)
+	}
+	overPath := filepath.Join(t.TempDir(), "over.toml")
+	if err := os.WriteFile(overPath, []byte(maxBody+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Load(overPath); err == nil {
+		t.Fatal("oversize config file accepted")
+	}
+}
+
 func TestLookupMissingListsAliases(t *testing.T) {
-	c, _ := Parse([]byte(good))
-	_, err := c.Lookup("nope")
+	c, err := Parse([]byte(good))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = c.Lookup("nope")
 	e, ok := exitcode.Of(err)
 	if !ok || len(e.Available) != 2 {
 		t.Fatalf("err = %v", err)

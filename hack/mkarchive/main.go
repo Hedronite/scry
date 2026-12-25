@@ -21,6 +21,7 @@ import (
 	"io"
 	"os"
 	"path"
+	"path/filepath"
 	"sort"
 	"strings"
 	"time"
@@ -77,14 +78,13 @@ func run(args []string) error {
 	}
 	sort.Slice(entries, func(i, j int) bool { return entries[i].name < entries[j].name })
 
-	f, err := os.Create(*out) //nolint:gosec // output path chosen by the release script
+	f, err := createArchiveFile(*out)
 	if err != nil {
 		return err
 	}
 	gz, err := gzip.NewWriterLevel(f, gzip.BestCompression)
 	if err != nil {
-		_ = f.Close()
-		return err
+		return closeArchiveFile(f, err)
 	}
 	// gzip.Header zero value: no Name, no Comment, ModTime zero, OS unknown.
 	tw := tar.NewWriter(gz)
@@ -93,32 +93,60 @@ func run(args []string) error {
 	if err := tw.WriteHeader(&tar.Header{
 		Typeflag: tar.TypeDir, Name: *dir + "/", Mode: 0o755, ModTime: when, Format: tar.FormatUSTAR,
 	}); err != nil {
-		_ = f.Close()
-		return err
+		return closeArchiveFile(f, err)
 	}
 	for _, e := range entries {
 		if err := addFile(tw, *dir+"/"+e.name, e.src, when, isExec[e.name]); err != nil {
-			_ = f.Close()
-			return err
+			return closeArchiveFile(f, err)
 		}
 	}
 	if err := tw.Close(); err != nil {
-		_ = f.Close()
-		return err
+		return closeArchiveFile(f, err)
 	}
 	if err := gz.Close(); err != nil {
-		_ = f.Close()
-		return err
+		return closeArchiveFile(f, err)
 	}
 	return f.Close()
 }
 
-func addFile(tw *tar.Writer, name, src string, when time.Time, exec bool) error {
-	in, err := os.Open(src) //nolint:gosec // source path chosen by the release script
+func createArchiveFile(path string) (*os.File, error) {
+	root, err := os.OpenRoot(filepath.Dir(path))
+	if err != nil {
+		return nil, err
+	}
+	f, createErr := root.Create(filepath.Base(path))
+	closeErr := root.Close()
+	if createErr != nil || closeErr != nil {
+		return nil, errors.Join(createErr, closeErr)
+	}
+	return f, nil
+}
+
+func closeArchiveFile(f *os.File, cause error) error {
+	return errors.Join(cause, f.Close())
+}
+
+func openArchiveSource(path string) (*os.File, error) {
+	root, err := os.OpenRoot(filepath.Dir(path))
+	if err != nil {
+		return nil, err
+	}
+	in, openErr := root.Open(filepath.Base(path))
+	closeErr := root.Close()
+	if openErr != nil || closeErr != nil {
+		return nil, errors.Join(openErr, closeErr)
+	}
+	return in, nil
+}
+
+func addFile(tw *tar.Writer, name, src string, when time.Time, exec bool) (err error) {
+	in, err := openArchiveSource(src)
 	if err != nil {
 		return err
 	}
-	defer in.Close() //nolint:errcheck // read-only
+	defer func() {
+		err = errors.Join(err, in.Close())
+	}()
 	st, err := in.Stat()
 	if err != nil {
 		return err

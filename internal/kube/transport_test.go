@@ -110,7 +110,9 @@ func TestAllowlistTable(t *testing.T) {
 			if resp == nil {
 				t.Fatal("no response")
 			}
-			_ = resp.Body.Close()
+			if closeErr := resp.Body.Close(); closeErr != nil {
+				t.Fatalf("close body: %v", closeErr)
+			}
 		})
 	}
 }
@@ -134,7 +136,9 @@ func TestAllowlistBindsTheEndpoint(t *testing.T) {
 			transport := allowedTransport{next: inner, scheme: "https", host: allowedHost}
 			resp, err := transport.RoundTrip(req)
 			if resp != nil {
-				_ = resp.Body.Close()
+				if closeErr := resp.Body.Close(); closeErr != nil {
+					t.Fatalf("close body: %v", closeErr)
+				}
 			}
 			if !errors.Is(err, exitcode.ErrAllowlist) {
 				t.Fatalf("err = %v, want an allowlist refusal", err)
@@ -174,7 +178,9 @@ func TestRedirectIsRefused(t *testing.T) {
 			}
 			resp, err := client.Do(req)
 			if resp != nil {
-				_ = resp.Body.Close()
+				if closeErr := resp.Body.Close(); closeErr != nil {
+					t.Fatalf("close body: %v", closeErr)
+				}
 			}
 			if !errors.Is(err, exitcode.ErrAllowlist) {
 				t.Fatalf("err = %v, want an allowlist refusal", err)
@@ -186,8 +192,15 @@ func TestRedirectIsRefused(t *testing.T) {
 func TestRefusalMessageCoversTheRequest(t *testing.T) {
 	err := deny(http.MethodDelete, "/api/v1/nodes/node-a")
 	const want = "scry is inspect-only; refused locally before network: DELETE /api/v1/nodes/node-a"
-	if err.Error() != want {
-		t.Fatalf("message = %q, want %q", err.Error(), want)
+	e, ok := exitcode.Of(err)
+	if !ok || e == nil {
+		t.Fatalf("err = %v, want a typed allowlist refusal", err)
+	}
+	if e.Reason != exitcode.AllowlistDenied {
+		t.Fatalf("reason = %s, want %s", e.Reason, exitcode.AllowlistDenied)
+	}
+	if e.Message != want {
+		t.Fatalf("message = %q, want %q", e.Message, want)
 	}
 }
 
@@ -219,7 +232,9 @@ func FuzzAllowlist(f *testing.F) {
 		transport := allowedTransport{next: inner, scheme: "https", host: allowedHost}
 		resp, err := transport.RoundTrip(req)
 		if resp != nil {
-			_ = resp.Body.Close()
+			if closeErr := resp.Body.Close(); closeErr != nil {
+				t.Fatalf("close body: %v", closeErr)
+			}
 		}
 		if err != nil {
 			if !errors.Is(err, exitcode.ErrAllowlist) {

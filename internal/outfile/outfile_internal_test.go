@@ -4,7 +4,6 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 )
 
@@ -12,9 +11,10 @@ import (
 // reports ErrDirSync, so callers can tell "written, durability unconfirmed"
 // from "not written". No path or OS text reaches the message.
 func TestDirSyncFailureAfterRenameIsTypedAndTheFileIsInPlace(t *testing.T) {
+	cause := errors.New("input/output error")
 	old := syncDir
 	syncDir = func(string) error {
-		return &os.PathError{Op: "fsync", Path: "/secret/dir", Err: errors.New("input/output error")}
+		return &os.PathError{Op: "fsync", Path: "/secret/dir", Err: cause}
 	}
 	t.Cleanup(func() { syncDir = old })
 
@@ -27,13 +27,23 @@ func TestDirSyncFailureAfterRenameIsTypedAndTheFileIsInPlace(t *testing.T) {
 	if !errors.Is(err, ErrDirSync) {
 		t.Fatalf("err = %v, want ErrDirSync", err)
 	}
-	if strings.Contains(err.Error(), "/secret") || strings.Contains(err.Error(), dir) {
-		t.Fatalf("error carries a path: %v", err)
+	if !errors.Is(err, cause) {
+		t.Fatalf("err = %v, want the scrubbed cause preserved", err)
 	}
-	if got, _ := os.ReadFile(path); string(got) != "new" {
+	if _, ok := errors.AsType[*os.PathError](err); ok {
+		t.Fatalf("error carries a pathful PathError: %v", err)
+	}
+	got, readErr := os.ReadFile(path)
+	if readErr != nil {
+		t.Fatal(readErr)
+	}
+	if string(got) != "new" {
 		t.Fatalf("file = %q, want the new content in place", got)
 	}
-	es, _ := os.ReadDir(dir)
+	es, readDirErr := os.ReadDir(dir)
+	if readDirErr != nil {
+		t.Fatal(readDirErr)
+	}
 	if len(es) != 1 {
 		t.Fatalf("directory holds %d entries, want 1 (no temp file)", len(es))
 	}

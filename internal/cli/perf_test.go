@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"context"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -36,7 +37,7 @@ func perfStatus(t *testing.T, kubeconfig string) time.Duration {
 	var out, errOut bytes.Buffer
 	args := []string{"status", "--kubeconfig", kubeconfig, "--json"}
 	start := time.Now()
-	code := Execute(args, Streams{Out: &out, Err: &errOut})
+	code := Execute(context.Background(), args, Streams{Out: &out, Err: &errOut})
 	elapsed := time.Since(start)
 	if code != 0 {
 		t.Fatalf("status exited %d: %s", code, errOut.String())
@@ -83,20 +84,18 @@ func TestStatusLeavesNoGoroutineBehind(t *testing.T) {
 		perfStatus(t, kubeconfig)
 	}
 
-	// Connection goroutines retire asynchronously, so poll briefly rather than
-	// demanding an instant return; anything that outlives this window is a leak.
-	deadline := time.Now().Add(2 * time.Second)
-	for {
+	// Let connection goroutines retire through scheduler hand-offs rather than a
+	// wall-clock sleep loop; anything that outlives the bounded hand-offs is a leak.
+	for range 1000 {
 		after := runtime.NumGoroutine()
 		if after <= baseline {
 			t.Logf("goroutines: baseline %d, after %d runs %d", baseline, runs, after)
 			return
 		}
-		if time.Now().After(deadline) {
-			buf := make([]byte, 1<<16)
-			n := runtime.Stack(buf, true)
-			t.Fatalf("goroutines: baseline %d, after %d runs %d\n%s", baseline, runs, after, buf[:n])
-		}
-		time.Sleep(10 * time.Millisecond)
+		runtime.Gosched()
 	}
+	after := runtime.NumGoroutine()
+	buf := make([]byte, 1<<16)
+	n := runtime.Stack(buf, true)
+	t.Fatalf("goroutines: baseline %d, after %d runs %d\n%s", baseline, runs, after, buf[:n])
 }

@@ -46,7 +46,7 @@ type perfSample struct {
 }
 
 // perfKubeconfig writes a kubeconfig for the fixture with no inherited state.
-func perfKubeconfig(t *testing.T, server *fakecluster.Server) string {
+func perfKubeconfig(t *testing.T, server *fakecluster.Fixture) string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "kubeconfig")
 	if _, err := server.Kubeconfig(path, nil); err != nil {

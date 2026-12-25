@@ -3,11 +3,19 @@
 package main
 
 import (
+	"context"
+	"io"
 	"os"
 
 	"github.com/Hedronite/scry/internal/cli"
 )
 
 func main() {
-	os.Exit(cli.Execute(os.Args[1:], cli.Streams{Out: os.Stdout, Err: os.Stderr}))
+	exit(run(context.Background(), os.Args[1:], os.Stdout, os.Stderr))
+}
+
+var exit = os.Exit
+
+func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
+	return cli.Execute(ctx, args, cli.Streams{Out: stdout, Err: stderr})
 }

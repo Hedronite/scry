@@ -115,15 +115,33 @@ func TestBadArguments(t *testing.T) {
 	d := inputs(t)
 	src := filepath.Join(d, "bin")
 	for name, args := range map[string][]string{
-		"no entries":   {"-out", filepath.Join(d, "o"), "-dir", "x", "-mtime", "1"},
-		"no mtime":     {"-out", filepath.Join(d, "o"), "-dir", "x", "a=" + src},
-		"nested dir":   {"-out", filepath.Join(d, "o"), "-dir", "x/y", "-mtime", "1", "a=" + src},
-		"path in name": {"-out", filepath.Join(d, "o"), "-dir", "x", "-mtime", "1", "../a=" + src},
-		"duplicate":    {"-out", filepath.Join(d, "o"), "-dir", "x", "-mtime", "1", "a=" + src, "a=" + src},
-		"directory":    {"-out", filepath.Join(d, "o"), "-dir", "x", "-mtime", "1", "a=" + d},
+		"no entries":          {"-out", filepath.Join(d, "o"), "-dir", "x", "-mtime", "1"},
+		"no mtime":            {"-out", filepath.Join(d, "o"), "-dir", "x", "a=" + src},
+		"nested dir":          {"-out", filepath.Join(d, "o"), "-dir", "x/y", "-mtime", "1", "a=" + src},
+		"path in name":        {"-out", filepath.Join(d, "o"), "-dir", "x", "-mtime", "1", "../a=" + src},
+		"duplicate":           {"-out", filepath.Join(d, "o"), "-dir", "x", "-mtime", "1", "a=" + src, "a=" + src},
+		"directory":           {"-out", filepath.Join(d, "o"), "-dir", "x", "-mtime", "1", "a=" + d},
+		"missing output dir":  {"-out", filepath.Join(d, "absent", "o.tar.gz"), "-dir", "x", "-mtime", "1", "a=" + src},
+		"output is directory": {"-out", d, "-dir", "x", "-mtime", "1", "a=" + src},
+		"missing source":      {"-out", filepath.Join(d, "o"), "-dir", "x", "-mtime", "1", "a=" + filepath.Join(d, "absent")},
+		"missing source dir":  {"-out", filepath.Join(d, "o"), "-dir", "x", "-mtime", "1", "a=" + filepath.Join(d, "absent", "bin")},
 	} {
 		if err := run(args); err == nil {
 			t.Errorf("%s: accepted", name)
 		}
+	}
+}
+
+func TestCreateArchiveFileRejectsDirectory(t *testing.T) {
+	f, err := createArchiveFile(t.TempDir())
+	if err == nil || f != nil {
+		t.Fatalf("createArchiveFile(directory) = (%v, %v), want error", f, err)
+	}
+}
+
+func TestOpenArchiveSourceRejectsMissing(t *testing.T) {
+	f, err := openArchiveSource(filepath.Join(t.TempDir(), "absent"))
+	if err == nil || f != nil {
+		t.Fatalf("openArchiveSource(absent) = (%v, %v), want error", f, err)
 	}
 }

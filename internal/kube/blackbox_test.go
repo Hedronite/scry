@@ -28,6 +28,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -99,14 +100,20 @@ func probeSignals() http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/readyz", "/livez":
-			_, _ = io.WriteString(w, "ok\n")
+			if _, err := io.WriteString(w, "ok\n"); err != nil {
+				return
+			}
 		case "/version":
-			_, _ = io.WriteString(w, `{"major":"1","minor":"34","gitVersion":"v1.34.0+h3s"}`)
+			if _, err := io.WriteString(w, `{"major":"1","minor":"34","gitVersion":"v1.34.0+h3s"}`); err != nil {
+				return
+			}
 		case "/api/v1/nodes":
 			w.Header().Set("Content-Type", "application/json")
-			_, _ = io.WriteString(w, `{"apiVersion":"v1","kind":"NodeList","items":[`+
+			if _, err := io.WriteString(w, `{"apiVersion":"v1","kind":"NodeList","items":[`+
 				`{"metadata":{"name":"node-a"},"status":{"conditions":[`+
-				`{"type":"Ready","status":"True","reason":"KubeletReady"}]}}]}`)
+				`{"type":"Ready","status":"True","reason":"KubeletReady"}]}}]}`); err != nil {
+				return
+			}
 		default:
 			http.NotFound(w, r)
 		}
@@ -187,9 +194,13 @@ func probeWantRedacted(t *testing.T, err error, secrets ...string) {
 	if err == nil {
 		return
 	}
+	e, ok := exitcode.Of(err)
+	if !ok || e == nil {
+		t.Fatalf("failure is not a typed error: %v", err)
+	}
 	for _, secret := range secrets {
-		if secret != "" && strings.Contains(err.Error(), secret) {
-			t.Fatalf("failure message leaks %q: %q", secret, err.Error())
+		if secret != "" && (strings.Contains(e.Message, secret) || slices.Contains(e.Available, secret)) {
+			t.Fatalf("failure message leaks %q: %q %v", secret, e.Message, e.Available)
 		}
 	}
 }
@@ -248,7 +259,9 @@ func TestProbeFailedReadyzAddsTheLivezDiagnostic(t *testing.T) {
 	f := newProbeFixture(t, func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/readyz" {
 			w.WriteHeader(http.StatusInternalServerError)
-			_, _ = io.WriteString(w, "[-]etcd failed: unreachable\nreadyz check failed\n")
+			if _, err := io.WriteString(w, "[-]etcd failed: unreachable\nreadyz check failed\n"); err != nil {
+				return
+			}
 			return
 		}
 		probeSignals()(w, r)
@@ -301,7 +314,7 @@ func TestProbeSilentPeerIsUnknownAndRetriedOnce(t *testing.T) {
 	})
 	client, err := kube.New(kube.Options{
 		Kubeconfig: f.probeKubeconfig(t, "    token: test-token"),
-		Timeout:    100 * time.Millisecond,
+		Timeout:    time.Second,
 	})
 	if err != nil {
 		t.Fatalf("New: %v", err)

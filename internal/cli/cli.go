@@ -24,28 +24,34 @@ type Streams struct {
 // cobra itself (unknown flag, unknown command, bad arg count) are untyped and
 // become usage errors (8); every error a command returns must be an
 // *exitcode.Error.
-func Execute(args []string, s Streams) int {
-	root := NewRoot(s)
+func Execute(ctx context.Context, args []string, s Streams) int {
+	root := NewRoot(ctx, s)
 	root.SetArgs(args)
-	err := root.ExecuteContext(context.Background())
+	err := root.ExecuteContext(ctx)
 	if err == nil {
 		return int(exitcode.Green)
 	}
 	if e, ok := exitcode.Of(err); ok {
 		if e.Message != "" {
-			_, _ = fmt.Fprintf(s.Err, "scry: %s\n", e.Message)
+			if _, writeErr := fmt.Fprintf(s.Err, "scry: %s\n", e.Message); writeErr != nil {
+				return int(exitcode.Internal)
+			}
 		}
 		if e.Code == exitcode.Usage {
-			_, _ = fmt.Fprintln(s.Err, "try 'scry --help'")
+			if _, writeErr := fmt.Fprintln(s.Err, "try 'scry --help'"); writeErr != nil {
+				return int(exitcode.Internal)
+			}
 		}
 		return int(e.Code)
 	}
-	_, _ = fmt.Fprintf(s.Err, "scry: %s\ntry 'scry --help'\n", err)
+	if _, writeErr := fmt.Fprintf(s.Err, "scry: %s\ntry 'scry --help'\n", err); writeErr != nil {
+		return int(exitcode.Internal)
+	}
 	return int(exitcode.Usage)
 }
 
 // NewRoot builds the command tree.
-func NewRoot(s Streams) *cobra.Command {
+func NewRoot(ctx context.Context, s Streams) *cobra.Command {
 	root := &cobra.Command{
 		Use:           "scry",
 		Short:         rootShort,
@@ -58,7 +64,7 @@ func NewRoot(s Streams) *cobra.Command {
 	root.SetOut(s.Out)
 	root.SetErr(s.Err)
 	root.CompletionOptions.DisableDefaultCmd = true
-	root.AddCommand(newStatus(s), newWait(s), newValidate(s), newVersion(s))
+	root.AddCommand(newStatus(ctx, s), newWait(ctx, s), newValidate(s), newVersion(s))
 	return root
 }
 

@@ -73,7 +73,7 @@ func benchNodes(count int) []fakecluster.Node {
 
 // benchClient builds a client pointed at a fixture, and returns it with a
 // request context.
-func benchClient(b *testing.B, opts fakecluster.Options) (*Client, context.Context) {
+func benchClient(b *testing.B, opts fakecluster.Options) (*ProbeClient, context.Context) {
 	b.Helper()
 	server, err := fakecluster.New(opts)
 	if err != nil {
@@ -144,7 +144,9 @@ func BenchmarkNodesReportPaged5000(b *testing.B) {
 				page = parsed
 			}
 			w.Header().Set("Content-Type", "application/json")
-			_, _ = io.WriteString(w, pageBodies[page])
+			if _, err := io.WriteString(w, pageBodies[page]); err != nil {
+				return true
+			}
 			return true
 		},
 	})
@@ -276,7 +278,9 @@ func BenchmarkAllowlistRoundTrip(b *testing.B) {
 					b.Fatalf("allowed case was refused: %v", err)
 				}
 				if resp != nil {
-					_ = resp.Body.Close()
+					if closeErr := resp.Body.Close(); closeErr != nil {
+						b.Fatalf("close body: %v", closeErr)
+					}
 				}
 			}
 		})

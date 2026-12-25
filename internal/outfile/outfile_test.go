@@ -2,6 +2,8 @@ package outfile_test
 
 import (
 	"bytes"
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -39,7 +41,10 @@ func TestWriteCreatesFileMode0644AndLeavesNoTemp(t *testing.T) {
 	if err != nil || string(got) != "one\n" {
 		t.Fatalf("read = %q, %v", got, err)
 	}
-	st, _ := os.Stat(path)
+	st, statErr := os.Stat(path)
+	if statErr != nil {
+		t.Fatal(statErr)
+	}
 	if st.Mode().Perm() != 0o644 {
 		t.Fatalf("mode = %v, want 0644", st.Mode().Perm())
 	}
@@ -55,7 +60,11 @@ func TestWriteReplacesAndLeavesNoTemp(t *testing.T) {
 		if err := outfile.Write(path, []byte(body)); err != nil {
 			t.Fatal(err)
 		}
-		if got, _ := os.ReadFile(path); string(got) != body {
+		got, readErr := os.ReadFile(path)
+		if readErr != nil {
+			t.Fatal(readErr)
+		}
+		if string(got) != body {
 			t.Fatalf("read = %q, want %q", got, body)
 		}
 	}
@@ -79,16 +88,27 @@ func TestUnwritableDirectoryFailsEvenWithWritableTMPDIR(t *testing.T) {
 	if err := os.Chmod(dir, 0o555); err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = os.Chmod(dir, 0o755) }()
+	t.Cleanup(func() {
+		if restoreErr := os.Chmod(dir, 0o755); restoreErr != nil {
+			t.Errorf("restore directory permissions: %v", restoreErr)
+		}
+	})
 
 	err := outfile.Write(path, []byte("new"))
 	if err == nil {
 		t.Fatal("write into a 0555 directory succeeded; the temp file is not in the target directory")
 	}
-	if strings.Contains(err.Error(), dir) {
-		t.Fatalf("error carries the path: %v", err)
+	if !errors.Is(err, fs.ErrPermission) {
+		t.Fatalf("err = %v, want a permission failure", err)
 	}
-	if got, _ := os.ReadFile(path); string(got) != "old" {
+	if _, ok := errors.AsType[*os.PathError](err); ok {
+		t.Fatalf("error carries a pathful PathError: %v", err)
+	}
+	got, readErr := os.ReadFile(path)
+	if readErr != nil {
+		t.Fatal(readErr)
+	}
+	if string(got) != "old" {
 		t.Fatalf("old file changed: %q", got)
 	}
 }
@@ -105,8 +125,8 @@ func TestRenameFailureRemovesTempAndKeepsTarget(t *testing.T) {
 	if err == nil {
 		t.Fatal("rename over a directory succeeded")
 	}
-	if strings.Contains(err.Error(), dir) {
-		t.Fatalf("error carries the path: %v", err)
+	if _, ok := errors.AsType[*os.PathError](err); ok {
+		t.Fatalf("error carries a pathful PathError: %v", err)
 	}
 	if n := entries(t, dir); len(n) != 1 || n[0] != "status.json" {
 		t.Fatalf("directory holds %v, want only the original target", n)
@@ -140,11 +160,19 @@ func TestSymlinkTargetIsReplacedNotFollowed(t *testing.T) {
 	if err := outfile.Write(link, []byte("new")); err != nil {
 		t.Fatal(err)
 	}
-	if got, _ := os.ReadFile(real); string(got) != "real" {
-		t.Fatalf("link target was written through: %q", got)
+	realGot, readErr := os.ReadFile(real)
+	if readErr != nil {
+		t.Fatal(readErr)
 	}
-	if got, _ := os.ReadFile(link); string(got) != "new" {
-		t.Fatalf("link not replaced: %q", got)
+	if string(realGot) != "real" {
+		t.Fatalf("link target was written through: %q", realGot)
+	}
+	linkGot, readLinkErr := os.ReadFile(link)
+	if readLinkErr != nil {
+		t.Fatal(readLinkErr)
+	}
+	if string(linkGot) != "new" {
+		t.Fatalf("link not replaced: %q", linkGot)
 	}
 }
 

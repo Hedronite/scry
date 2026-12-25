@@ -119,7 +119,9 @@ func TestNewRefusesExecAuthAndNeverRunsIt(t *testing.T) {
 	if !errors.Is(err, exitcode.ErrExecAuth) {
 		t.Fatalf("err = %v, want the exec refusal", err)
 	}
-	_ = wantCode(t, err, exitcode.Config)
+	if got := wantCode(t, err, exitcode.Config); got.Reason != exitcode.ExecAuthRefused {
+		t.Fatalf("reason = %s, want %s", got.Reason, exitcode.ExecAuthRefused)
+	}
 	if _, statErr := os.Stat(marker); !os.IsNotExist(statErr) {
 		t.Fatalf("the exec plugin ran: marker exists (stat err %v)", statErr)
 	}
@@ -138,7 +140,9 @@ func TestNewRefusesAuthProvider(t *testing.T) {
 	if !errors.Is(err, exitcode.ErrAuthProvider) {
 		t.Fatalf("err = %v, want the auth-provider refusal", err)
 	}
-	_ = wantCode(t, err, exitcode.Config)
+	if got := wantCode(t, err, exitcode.Config); got.Reason != exitcode.AuthProviderRefuse {
+		t.Fatalf("reason = %s, want %s", got.Reason, exitcode.AuthProviderRefuse)
+	}
 }
 
 func TestNewRefusesInsecureTLS(t *testing.T) {
@@ -149,7 +153,9 @@ func TestNewRefusesInsecureTLS(t *testing.T) {
 	if !errors.Is(err, exitcode.ErrInsecureTLS) {
 		t.Fatalf("err = %v, want the insecure-TLS refusal", err)
 	}
-	_ = wantCode(t, err, exitcode.Config)
+	if got := wantCode(t, err, exitcode.Config); got.Reason != exitcode.InsecureTLSRefused {
+		t.Fatalf("reason = %s, want %s", got.Reason, exitcode.InsecureTLSRefused)
+	}
 }
 
 func TestNewRefusesProxyURL(t *testing.T) {
@@ -340,7 +346,7 @@ func TestExpectedDefaultsToLight(t *testing.T) {
 	}
 }
 
-func mustClient(t *testing.T, o Options) *Client {
+func mustClient(t *testing.T, o Options) *ProbeClient {
 	t.Helper()
 	client, err := New(o)
 	if err != nil {
@@ -375,11 +381,12 @@ func FuzzKubeconfigLoad(f *testing.F) {
 		if err == nil {
 			return
 		}
-		if _, ok := exitcode.Of(err); !ok {
+		e, ok := exitcode.Of(err)
+		if !ok || e == nil {
 			t.Fatalf("untyped error: %v", err)
 		}
-		if strings.Contains(err.Error(), dir) {
-			t.Fatalf("refusal leaks the kubeconfig path: %q", err.Error())
+		if strings.Contains(e.Message, dir) {
+			t.Fatalf("refusal leaks the kubeconfig path: %q", e.Message)
 		}
 	})
 }

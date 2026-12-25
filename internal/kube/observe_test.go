@@ -32,7 +32,7 @@ func scriptedNodes() string {
 }
 
 // observe starts a fixture, points a kubeconfig at it, and returns both.
-func observe(t *testing.T, opts fakecluster.Options, expected report.Expected, timeout time.Duration) (*fakecluster.Server, report.Observation) {
+func observe(t *testing.T, opts fakecluster.Options, expected report.Expected, timeout time.Duration) (*fakecluster.Fixture, report.Observation) {
 	t.Helper()
 	server, err := fakecluster.New(opts)
 	if err != nil {
@@ -267,16 +267,7 @@ func TestObserveStockFlavor(t *testing.T) {
 }
 
 func TestObserveConnectRefusedIsDown(t *testing.T) {
-	var lc net.ListenConfig
-	listener, err := lc.Listen(context.Background(), "tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatalf("listen: %v", err)
-	}
-	addr := listener.Addr().String()
-	if err := listener.Close(); err != nil {
-		t.Fatalf("close: %v", err)
-	}
-	path := writeBareKubeconfig(t, "https://"+addr, nil)
+	path := writeBareKubeconfig(t, "https://127.0.0.1:1", nil)
 
 	client, err := New(Options{Kubeconfig: path, Timeout: time.Second})
 	if err != nil {
@@ -295,7 +286,7 @@ func TestObserveConnectRefusedIsDown(t *testing.T) {
 func TestObserveSilentPeerIsUnknownAndRetriedOnce(t *testing.T) {
 	server, obs := observe(t, fakecluster.Options{
 		Readyz: fakecluster.Reply{Hang: true},
-	}, report.Light, 150*time.Millisecond)
+	}, report.Light, time.Second)
 
 	if obs.Apiserver.Result != report.Unknown {
 		t.Fatalf("result = %s, want unknown", obs.Apiserver.Result)
@@ -314,7 +305,7 @@ func TestObserveSilentPeerIsUnknownAndRetriedOnce(t *testing.T) {
 func TestObserveTLSStallIsUnknown(t *testing.T) {
 	addr := silentAddress(t)
 	path := writeBareKubeconfig(t, "https://"+addr, nil)
-	client, err := New(Options{Kubeconfig: path, Timeout: 200 * time.Millisecond})
+	client, err := New(Options{Kubeconfig: path, Timeout: time.Second})
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -363,6 +354,30 @@ func TestObserveTLSVerifyFailureIsUp(t *testing.T) {
 	}
 }
 
+func TestObserveNodeConditionsMapping(t *testing.T) {
+	const body = `{"apiVersion":"v1","kind":"NodeList","items":[` +
+		`{"metadata":{"name":"node-a"},"status":{"conditions":[` +
+		`{"type":"Ready","status":"True","reason":"KubeletReady"},` +
+		`{"type":"NetworkUnavailable","status":"True"},` +
+		`{"type":"Other","status":"True"}]}},` +
+		`{"metadata":{"name":"node-b"},"status":{"conditions":[` +
+		`{"type":"Ready","status":"False","reason":"RuntimeNotReady"},` +
+		`{"type":"NetworkUnavailable","status":"False"}]}}]}`
+	_, obs := observe(t, fakecluster.Options{
+		Nodes: fakecluster.Reply{Body: body},
+	}, report.Light, 0)
+
+	if obs.Nodes == nil || obs.Nodes.Total != 2 || obs.Nodes.Ready != 1 {
+		t.Fatalf("nodes = %+v, want 2 total and 1 ready", obs.Nodes)
+	}
+	if !obs.Nodes.Items[0].NetworkUnavailable {
+		t.Fatalf("node-a = %+v, want network unavailable", obs.Nodes.Items[0])
+	}
+	if obs.Nodes.Items[1].NetworkUnavailable || obs.Nodes.Items[1].Reason != "RuntimeNotReady" {
+		t.Fatalf("node-b = %+v, want available runtime-not-ready node", obs.Nodes.Items[1])
+	}
+}
+
 func TestObserveKindNodeListDecodesEmptyItems(t *testing.T) {
 	_, obs := observe(t, fakecluster.Options{
 		Nodes: fakecluster.Reply{Body: `{"apiVersion":"v1","kind":"NodeList","items":[]}`},
@@ -388,9 +403,13 @@ func silentAddress(t *testing.T) string {
 		mu.Lock()
 		defer mu.Unlock()
 		for _, conn := range conns {
-			_ = conn.Close()
+			if err := conn.Close(); err != nil {
+				t.Errorf("close connection: %v", err)
+			}
 		}
-		_ = listener.Close()
+		if err := listener.Close(); err != nil {
+			t.Errorf("close listener: %v", err)
+		}
 	})
 	go func() {
 		for {

@@ -365,7 +365,7 @@ func TestOutputNeverCarriesTheKubeconfigPath(t *testing.T) {
 		{"wait", "--for", "readyz", "--kubeconfig", secret, "--json"},
 	} {
 		var o, e bytes.Buffer
-		code := Execute(args, Streams{Out: &o, Err: &e})
+		code := Execute(context.Background(), args, Streams{Out: &o, Err: &e})
 		if code != 3 {
 			t.Errorf("%v: code = %d, want 3", args, code)
 		}
