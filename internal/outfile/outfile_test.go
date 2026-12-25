@@ -165,9 +165,7 @@ func TestReaderNeverSeesAPartialFile(t *testing.T) {
 	var bad atomic.Value
 	reads := atomic.Int64{}
 	for range 4 {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			for !stop.Load() {
 				b, err := os.ReadFile(path)
 				if err != nil {
@@ -180,7 +178,7 @@ func TestReaderNeverSeesAPartialFile(t *testing.T) {
 					return
 				}
 			}
-		}()
+		})
 	}
 	for i := range 60 {
 		body := small

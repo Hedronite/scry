@@ -142,8 +142,7 @@ var (
 
 // Of extracts the typed error from err, if any.
 func Of(err error) (*Error, bool) {
-	var e *Error
-	if errors.As(err, &e) {
+	if e, ok := errors.AsType[*Error](err); ok {
 		return e, true
 	}
 	return nil, false

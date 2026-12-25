@@ -127,10 +127,7 @@ func Run(ctx context.Context, timeout time.Duration, o Observer, clk Clock) repo
 		if remaining <= 0 || pollCtx.Err() != nil {
 			return timedOut(last, n, clk.Now().Sub(start))
 		}
-		d := Delay(n)
-		if d > remaining {
-			d = remaining
-		}
+		d := min(Delay(n), remaining)
 		if err := clk.Sleep(pollCtx, d); err != nil {
 			return timedOut(last, n, clk.Now().Sub(start))
 		}

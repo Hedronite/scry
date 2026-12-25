@@ -40,8 +40,6 @@ func (s *script) Observe(context.Context) report.Observation {
 
 var cl = report.Cluster{Alias: "lab", Expected: report.Light}
 
-func ptr[T any](v T) *T { return &v }
-
 func ready(nodesReady, total int) report.Observation {
 	items := make([]report.Node, total)
 	for i := range items {
@@ -49,7 +47,7 @@ func ready(nodesReady, total int) report.Observation {
 	}
 	return report.Observation{
 		Cluster:   cl,
-		Apiserver: report.Apiserver{Result: report.Up, HTTPStatus: ptr(200)},
+		Apiserver: report.Apiserver{Result: report.Up, HTTPStatus: new(200)},
 		Readyz:    &report.Readyz{Mode: report.ModeAggregate, OK: true, Checks: []report.Check{}},
 		Nodes:     &report.Nodes{Total: total, Ready: nodesReady, Items: items},
 	}

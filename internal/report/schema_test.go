@@ -14,8 +14,6 @@ import (
 	"github.com/Hedronite/scry/internal/schematest"
 )
 
-func ptr[T any](v T) *T { return &v }
-
 func ts() report.Timestamp {
 	return report.Timestamp{Time: time.Date(2026, 11, 13, 20, 0, 0, 0, time.UTC)}
 }
@@ -28,7 +26,7 @@ func full() report.Document {
 		ValidFor:    report.DefaultValidFor,
 		Cluster:     report.Cluster{Alias: "lab-one", Expected: report.Light},
 		Server:      &report.Server{Version: "v1.34.0+h3s", Flavor: "h3s"},
-		Apiserver:   report.Apiserver{Result: report.Up, HTTPStatus: ptr(200), LatencyMS: ptr(int64(12)), Livez: "ok"},
+		Apiserver:   report.Apiserver{Result: report.Up, HTTPStatus: new(200), LatencyMS: new(int64(12)), Livez: "ok"},
 		Readyz: &report.Readyz{Mode: report.ModeVerbose, OK: false, Checks: []report.Check{
 			{Name: "etcd", OK: false, Message: "failed"}, {Name: "ping", OK: true},
 		}},
