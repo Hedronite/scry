@@ -261,3 +261,25 @@ func TestBuildTimestampIsUTCSeconds(t *testing.T) {
 		t.Fatalf("generated_at = %s", got)
 	}
 }
+
+func TestMaxSeverity(t *testing.T) {
+	cases := []struct {
+		a, b Severity
+		want Severity
+	}{
+		{Green, Green, Green},
+		{Green, Yellow, Yellow},
+		{Green, Red, Red},
+		{Yellow, Green, Yellow},
+		{Yellow, Yellow, Yellow},
+		{Yellow, Red, Red},
+		{Red, Green, Red},
+		{Red, Yellow, Red},
+		{Red, Red, Red},
+	}
+	for _, tc := range cases {
+		if got := maxSeverity(tc.a, tc.b); got != tc.want {
+			t.Errorf("maxSeverity(%s, %s) = %s, want %s", tc.a, tc.b, got, tc.want)
+		}
+	}
+}

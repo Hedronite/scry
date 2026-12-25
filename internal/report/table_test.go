@@ -442,3 +442,18 @@ func TestRenderNoAddressLeak(t *testing.T) {
 		}
 	}
 }
+
+func TestRenderReadyzCheckMessage(t *testing.T) {
+	doc := docGreen()
+	doc.Readyz = &report.Readyz{
+		Mode: report.ModeVerbose,
+		OK:   false,
+		Checks: []report.Check{
+			{Name: "etcd", OK: false, Message: "context deadline exceeded"},
+		},
+	}
+	got := report.Render(doc)
+	if !strings.Contains(got, "FAIL  etcd: context deadline exceeded") {
+		t.Fatalf("rendered table missing check message:\n%s", got)
+	}
+}

@@ -45,6 +45,19 @@ func Build(obs Observation, now time.Time) Document {
 	return doc
 }
 
+type verdictState struct {
+	severity Severity
+	reasons  []exitcode.Reason
+}
+
+func (v *verdictState) worse(s Severity, r exitcode.Reason) {
+	v.severity = maxSeverity(v.severity, s)
+	if slices.Contains(v.reasons, r) {
+		return
+	}
+	v.reasons = append(v.reasons, r)
+}
+
 // verdict applies the expected-dark table and the readiness rules (spec 5).
 func verdict(obs Observation) (Severity, []exitcode.Reason) {
 	if obs.Apiserver.Result == Down {
@@ -55,64 +68,57 @@ func verdict(obs Observation) (Severity, []exitcode.Reason) {
 		return Red, []exitcode.Reason{exitcode.ApiserverDown}
 	}
 
-	severity := Green
-	var reasons []exitcode.Reason
-	worse := func(s Severity, r exitcode.Reason) {
-		if rank(s) > rank(severity) {
-			severity = s
-		}
-		if slices.Contains(reasons, r) {
-			return
-		}
-		reasons = append(reasons, r)
-	}
-
+	state := verdictState{severity: Green}
 	if obs.Readyz != nil && !obs.Readyz.OK {
-		worse(Red, exitcode.ReadyzFailed)
+		state.worse(Red, exitcode.ReadyzFailed)
 	}
 	if obs.Nodes != nil {
-		nodes := *obs.Nodes
-		switch nodes.Total {
-		case 0:
-			worse(Red, exitcode.NoNodes)
-		default:
-			// Ready is the count that matters; a node whose Ready condition is
-			// Unknown reports no verdict, so it is neither ready nor failed.
-			ready := 0
-			for _, node := range nodes.Items {
-				if node.Ready {
-					ready++
-				}
-			}
-			switch {
-			case ready == 0:
-				// Every node is not ready or not reporting: nothing can run.
-				worse(Red, exitcode.NodeNotReady)
-			case ready < len(nodes.Items):
-				worse(Yellow, exitcode.NodeNotReady)
-			default:
-			}
-			for _, node := range nodes.Items {
-				if node.NetworkUnavailable {
-					worse(Yellow, exitcode.NetworkUnavailable)
-					break
-				}
-			}
-		}
+		applyNodes(&state, *obs.Nodes)
 	}
-	return severity, reasons
+	return state.severity, state.reasons
 }
 
-func rank(s Severity) int {
-	switch s {
-	case Green:
-		return 0
-	case Yellow:
-		return 1
-	case Red:
-		return 2
+func applyNodes(state *verdictState, nodes Nodes) {
+	if nodes.Total == 0 {
+		state.worse(Red, exitcode.NoNodes)
+		return
+	}
+	// Ready is the count that matters; a node whose Ready condition is
+	// Unknown reports no verdict, so it is neither ready nor failed.
+	ready, netUnavail := nodeReadiness(nodes.Items)
+	switch {
+	case ready == 0:
+		// Every node is not ready or not reporting: nothing can run.
+		state.worse(Red, exitcode.NodeNotReady)
+	case ready < len(nodes.Items):
+		state.worse(Yellow, exitcode.NodeNotReady)
 	default:
-		return -1
+	}
+	if netUnavail {
+		state.worse(Yellow, exitcode.NetworkUnavailable)
+	}
+}
+
+func nodeReadiness(items []Node) (ready int, netUnavail bool) {
+	for _, node := range items {
+		if node.Ready {
+			ready++
+		}
+		if node.NetworkUnavailable {
+			netUnavail = true
+		}
+	}
+	return ready, netUnavail
+}
+
+func maxSeverity(a, b Severity) Severity {
+	switch {
+	case a == Red || b == Red:
+		return Red
+	case a == Yellow || b == Yellow:
+		return Yellow
+	default:
+		return Green
 	}
 }
 
