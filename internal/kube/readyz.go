@@ -131,8 +131,6 @@ func clampString(s string, limit int) string {
 		return r
 	}, s)
 	cleaned = strings.TrimSpace(cleaned)
-	if len(cleaned) > limit {
-		cleaned = cleaned[:limit]
-	}
+	cleaned = cleaned[:min(len(cleaned), limit)]
 	return cleaned
 }

@@ -14,6 +14,7 @@ package main
 
 import (
 	"archive/tar"
+	"cmp"
 	"compress/gzip"
 	"errors"
 	"flag"
@@ -22,7 +23,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
-	"sort"
+	"slices"
 	"strings"
 	"time"
 )
@@ -45,10 +46,12 @@ type archiveSpec struct {
 	entries []archiveEntry
 }
 
+var exit = os.Exit
+
 func main() {
 	if err := run(os.Args[1:]); err != nil {
 		fmt.Fprintf(os.Stderr, "mkarchive: %v\n", err)
-		os.Exit(1)
+		exit(1)
 	}
 }
 
@@ -103,8 +106,8 @@ func parseEntries(args []string) ([]archiveEntry, error) {
 	entries := make([]archiveEntry, 0, len(args))
 	seen := make(map[string]bool, len(args))
 	for _, a := range args {
-		name, src, ok := strings.Cut(a, "=")
-		if !ok || name == "" || src == "" || path.Base(name) != name || name == "." || name == ".." {
+		name, src, _ := strings.Cut(a, "=")
+		if name == "" || src == "" || path.Base(name) != name || name == "." || name == ".." {
 			return nil, fmt.Errorf("bad entry %q: want NAME=SRC with a plain NAME", a)
 		}
 		if seen[name] {
@@ -113,7 +116,7 @@ func parseEntries(args []string) ([]archiveEntry, error) {
 		seen[name] = true
 		entries = append(entries, archiveEntry{name: name, src: src})
 	}
-	sort.Slice(entries, func(i, j int) bool { return entries[i].name < entries[j].name })
+	slices.SortFunc(entries, func(a, b archiveEntry) int { return cmp.Compare(a.name, b.name) })
 	return entries, nil
 }
 
@@ -134,10 +137,7 @@ func writeArchive(spec archiveSpec) error {
 	if err := tw.Close(); err != nil {
 		return closeArchiveFile(f, err)
 	}
-	if err := gz.Close(); err != nil {
-		return closeArchiveFile(f, err)
-	}
-	return f.Close()
+	return closeArchiveFile(f, gz.Close())
 }
 
 func writeArchiveEntries(tw *tar.Writer, spec archiveSpec) error {

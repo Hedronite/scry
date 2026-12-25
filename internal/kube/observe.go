@@ -1,13 +1,14 @@
 package kube
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
 	"net/url"
-	"sort"
+	"slices"
 	"strings"
 	"time"
 
@@ -164,7 +165,7 @@ func (c *ProbeClient) nodes(ctx context.Context) (*report.Nodes, *exitcode.Error
 		}
 		nodes.Items = append(nodes.Items, node)
 	}
-	sort.SliceStable(nodes.Items, func(i, j int) bool { return nodes.Items[i].Name < nodes.Items[j].Name })
+	slices.SortStableFunc(nodes.Items, func(a, b report.Node) int { return cmp.Compare(a.Name, b.Name) })
 	return nodes, nil
 }
 
