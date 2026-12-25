@@ -22,8 +22,9 @@ import (
 // An unstamped build reports "devel", never a made-up version. hack/release.sh
 // stamps the tag; the commit comes from the VCS stamp Go embeds.
 var (
-	version = "devel"
-	commit  = ""
+	version       = "devel"
+	commit        = ""
+	readBuildInfo = debug.ReadBuildInfo
 )
 
 func newStatus(ctx context.Context, s Streams) *cobra.Command {
@@ -109,13 +110,10 @@ func CurrentVersion() VersionDoc {
 	c := commit
 	if c == "" {
 		c = "unknown"
-		if bi, ok := debug.ReadBuildInfo(); ok {
+		if bi, ok := readBuildInfo(); ok {
 			for _, s := range bi.Settings {
 				if s.Key == "vcs.revision" && s.Value != "" {
-					c = s.Value
-					if len(c) > 12 {
-						c = c[:12]
-					}
+					c = s.Value[:min(len(s.Value), 12)]
 				}
 			}
 		}

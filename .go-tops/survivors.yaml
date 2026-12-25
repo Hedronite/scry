@@ -1,0 +1,22 @@
+survivors:
+    - file: "internal/kube/readyz.go"
+      function: "clampString"
+      mutator: CONDITIONALS_BOUNDARY
+      line_hash: "a73d9b91955f24bdedb45ace42be0c751da444169924102c30e1d5dff0941950"
+      reason: "equivalent mutant: mapping 0x20 to space rune is a no-op"
+      owner: "VirtualMachinist"
+      expires: "2027-06-25"
+    - file: "internal/report/build.go"
+      function: "clampMessage"
+      mutator: CONDITIONALS_BOUNDARY
+      line_hash: "a73d9b91955f24bdedb45ace42be0c751da444169924102c30e1d5dff0941950"
+      reason: "equivalent mutant: mapping 0x20 to space rune is a no-op"
+      owner: "VirtualMachinist"
+      expires: "2027-06-25"
+    - file: "internal/wait/wait.go"
+      function: "Delay"
+      mutator: CONDITIONALS_BOUNDARY
+      line_hash: "353ade7835f2c45ada0becd4c105fc68a5a71bfe4ce2dd91c4dfa300d11b8148"
+      reason: "equivalent mutant: 500ms times 1.5^k never equals 5000ms exactly"
+      owner: "VirtualMachinist"
+      expires: "2027-06-25"

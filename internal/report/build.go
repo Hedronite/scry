@@ -131,8 +131,6 @@ func clampMessage(message string) string {
 		return r
 	}, message)
 	cleaned = strings.TrimSpace(cleaned)
-	if len(cleaned) > maxErrorLen {
-		cleaned = cleaned[:maxErrorLen]
-	}
+	cleaned = cleaned[:min(len(cleaned), maxErrorLen)]
 	return cleaned
 }

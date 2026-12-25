@@ -182,8 +182,6 @@ func printableToken(s string) string {
 		}
 		return r
 	}, s)
-	if len(cleaned) > maxDeniedPath {
-		cleaned = cleaned[:maxDeniedPath]
-	}
+	cleaned = cleaned[:min(len(cleaned), maxDeniedPath)]
 	return cleaned
 }
