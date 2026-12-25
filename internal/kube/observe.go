@@ -183,6 +183,7 @@ func applyNodeCondition(node *report.Node, condition corev1.NodeCondition) {
 		applyReadyCondition(node, condition)
 	case corev1.NodeNetworkUnavailable:
 		node.NetworkUnavailable = node.NetworkUnavailable || condition.Status == corev1.ConditionTrue
+	default:
 	}
 }
 
@@ -194,6 +195,8 @@ func applyReadyCondition(node *report.Node, condition corev1.NodeCondition) {
 		node.Ready = true
 	case corev1.ConditionUnknown:
 		node.Unknown = true
+	case corev1.ConditionFalse:
+	default:
 	}
 	node.Reason = clampString(condition.Reason, report.MaxReasonLen)
 }
