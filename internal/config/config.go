@@ -71,28 +71,34 @@ func exactKeys(data []byte) bool {
 	if err := toml.Unmarshal(data, &doc); err != nil {
 		return false
 	}
-	for key := range doc {
-		if !slices.Contains(fileKeys, key) {
-			return false
-		}
+	if !onlyKeys(doc, fileKeys) {
+		return false
 	}
 	clusters, present := doc["cluster"]
 	if !present {
 		return true
 	}
+	return exactClusterKeys(clusters)
+}
+
+func exactClusterKeys(clusters any) bool {
 	entries, ok := clusters.([]any)
 	if !ok {
 		return false
 	}
 	for _, entry := range entries {
 		table, ok := entry.(map[string]any)
-		if !ok {
+		if !ok || !onlyKeys(table, clusterKeys) {
 			return false
 		}
-		for key := range table {
-			if !slices.Contains(clusterKeys, key) {
-				return false
-			}
+	}
+	return true
+}
+
+func onlyKeys(table map[string]any, allowed []string) bool {
+	for key := range table {
+		if !slices.Contains(allowed, key) {
+			return false
 		}
 	}
 	return true

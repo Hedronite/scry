@@ -3,6 +3,8 @@ package report
 import (
 	"fmt"
 	"strings"
+
+	"github.com/Hedronite/scry/internal/exitcode"
 )
 
 // col is the width of the label column; sub-rows indent by the same amount.
@@ -22,72 +24,94 @@ func Render(d Document) string {
 	}
 	row(&b, "apiserver", apiserverLine(d))
 	if d.Readyz != nil {
-		row(&b, "readyz", readyzLine(*d.Readyz))
-		for _, c := range d.Readyz.Checks {
-			status := "ok"
-			if !c.OK {
-				status = "FAIL"
-			}
-			line := fmt.Sprintf("%-6s%s", status, c.Name)
-			if c.Message != "" {
-				line += ": " + c.Message
-			}
-			ind(&b, line)
-		}
+		writeReadyz(&b, *d.Readyz)
 	}
 	if d.Nodes != nil {
-		n := *d.Nodes
-		headline := fmt.Sprintf("%d of %d ready", n.Ready, n.Total)
-		if n.Total == 0 {
-			headline = "no nodes reported"
-		}
-		row(&b, "nodes", headline)
-		for _, it := range n.Items {
-			status := "ready"
-			switch {
-			case it.Unknown:
-				status = "UNKNOWN"
-			case !it.Ready:
-				status = "NOT READY"
-			}
-			line := fmt.Sprintf("%-10s%s", status, it.Name)
-			var extra []string
-			if it.Reason != "" {
-				extra = append(extra, it.Reason)
-			}
-			if it.NetworkUnavailable {
-				extra = append(extra, "network unavailable")
-			}
-			if len(extra) > 0 {
-				line += " (" + strings.Join(extra, ", ") + ")"
-			}
-			ind(&b, line)
-		}
+		writeNodes(&b, *d.Nodes)
 	}
-	switch {
-	case d.Observed:
-		row(&b, "severity", string(d.Severity))
-	case d.Error != nil:
-		row(&b, "error", fmt.Sprintf("%s: %s", d.Error.Code, d.Error.Message))
-	default:
-		row(&b, "error", "(no error body)")
-	}
+	writeOutcome(&b, d)
 	if len(d.Reasons) > 0 {
-		rs := make([]string, len(d.Reasons))
-		for i, r := range d.Reasons {
-			rs[i] = string(r)
-		}
-		row(&b, "reasons", strings.Join(rs, ", "))
+		row(&b, "reasons", reasonList(d.Reasons))
 	}
 	if d.Wait != nil {
-		outcome := d.Wait.Outcome
-		if outcome == WaitTimeout {
-			outcome = "timed out"
-		}
-		row(&b, "wait", fmt.Sprintf("%s after %d polls, %.1fs",
-			outcome, d.Wait.Polls, float64(d.Wait.ElapsedMS)/1000))
+		row(&b, "wait", waitLine(*d.Wait))
 	}
 	return strings.TrimSuffix(b.String(), "\n")
+}
+
+func writeReadyz(b *strings.Builder, r Readyz) {
+	row(b, "readyz", readyzLine(r))
+	for _, c := range r.Checks {
+		status := "ok"
+		if !c.OK {
+			status = "FAIL"
+		}
+		line := fmt.Sprintf("%-6s%s", status, c.Name)
+		if c.Message != "" {
+			line += ": " + c.Message
+		}
+		ind(b, line)
+	}
+}
+
+func writeNodes(b *strings.Builder, n Nodes) {
+	headline := fmt.Sprintf("%d of %d ready", n.Ready, n.Total)
+	if n.Total == 0 {
+		headline = "no nodes reported"
+	}
+	row(b, "nodes", headline)
+	for _, it := range n.Items {
+		ind(b, nodeLine(it))
+	}
+}
+
+func nodeLine(it Node) string {
+	status := "ready"
+	switch {
+	case it.Unknown:
+		status = "UNKNOWN"
+	case !it.Ready:
+		status = "NOT READY"
+	}
+	line := fmt.Sprintf("%-10s%s", status, it.Name)
+	var extra []string
+	if it.Reason != "" {
+		extra = append(extra, it.Reason)
+	}
+	if it.NetworkUnavailable {
+		extra = append(extra, "network unavailable")
+	}
+	if len(extra) > 0 {
+		line += " (" + strings.Join(extra, ", ") + ")"
+	}
+	return line
+}
+
+func writeOutcome(b *strings.Builder, d Document) {
+	switch {
+	case d.Observed:
+		row(b, "severity", string(d.Severity))
+	case d.Error != nil:
+		row(b, "error", fmt.Sprintf("%s: %s", d.Error.Code, d.Error.Message))
+	default:
+		row(b, "error", "(no error body)")
+	}
+}
+
+func reasonList(reasons []exitcode.Reason) string {
+	rs := make([]string, len(reasons))
+	for i, r := range reasons {
+		rs[i] = string(r)
+	}
+	return strings.Join(rs, ", ")
+}
+
+func waitLine(w Wait) string {
+	outcome := w.Outcome
+	if outcome == WaitTimeout {
+		outcome = "timed out"
+	}
+	return fmt.Sprintf("%s after %d polls, %.1fs", outcome, w.Polls, float64(w.ElapsedMS)/1000)
 }
 
 func row(b *strings.Builder, label, text string) {

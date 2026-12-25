@@ -32,6 +32,19 @@ type multi []string
 func (m *multi) String() string     { return strings.Join(*m, ",") }
 func (m *multi) Set(v string) error { *m = append(*m, v); return nil }
 
+type archiveEntry struct {
+	name string
+	src  string
+}
+
+type archiveSpec struct {
+	out     string
+	dir     string
+	mtime   time.Time
+	exec    map[string]bool
+	entries []archiveEntry
+}
+
 func main() {
 	if err := run(os.Args[1:]); err != nil {
 		fmt.Fprintf(os.Stderr, "mkarchive: %v\n", err)
@@ -40,6 +53,14 @@ func main() {
 }
 
 func run(args []string) error {
+	spec, err := parseArgs(args)
+	if err != nil {
+		return err
+	}
+	return writeArchive(spec)
+}
+
+func parseArgs(args []string) (archiveSpec, error) {
 	fs := flag.NewFlagSet("mkarchive", flag.ContinueOnError)
 	var (
 		out   = fs.String("out", "", "archive file to write")
@@ -49,36 +70,55 @@ func run(args []string) error {
 	)
 	fs.Var(&execs, "exec", "entry name that gets mode 0755 (repeatable)")
 	if err := fs.Parse(args); err != nil {
-		return err
+		return archiveSpec{}, err
 	}
 	if *out == "" || *dir == "" || *mtime < 0 || fs.NArg() == 0 {
-		return errors.New("usage: mkarchive -out FILE -dir NAME -mtime UNIX [-exec NAME] NAME=SRC (one or more entries)")
+		return archiveSpec{}, errors.New("usage: mkarchive -out FILE -dir NAME -mtime UNIX [-exec NAME] NAME=SRC (one or more entries)")
 	}
-	if strings.ContainsAny(*dir, "/\\") || *dir == "." || *dir == ".." {
-		return fmt.Errorf("-dir must be a single path element")
+	if !validArchiveDir(*dir) {
+		return archiveSpec{}, fmt.Errorf("-dir must be a single path element")
 	}
-	isExec := map[string]bool{}
+	entries, err := parseEntries(fs.Args())
+	if err != nil {
+		return archiveSpec{}, err
+	}
+	isExec := make(map[string]bool, len(execs))
 	for _, e := range execs {
 		isExec[e] = true
 	}
+	return archiveSpec{
+		out:     *out,
+		dir:     *dir,
+		mtime:   time.Unix(*mtime, 0).UTC(),
+		exec:    isExec,
+		entries: entries,
+	}, nil
+}
 
-	type entry struct{ name, src string }
-	var entries []entry
-	seen := map[string]bool{}
-	for _, a := range fs.Args() {
+func validArchiveDir(dir string) bool {
+	return !strings.ContainsAny(dir, "/\\") && dir != "." && dir != ".."
+}
+
+func parseEntries(args []string) ([]archiveEntry, error) {
+	entries := make([]archiveEntry, 0, len(args))
+	seen := make(map[string]bool, len(args))
+	for _, a := range args {
 		name, src, ok := strings.Cut(a, "=")
 		if !ok || name == "" || src == "" || path.Base(name) != name || name == "." || name == ".." {
-			return fmt.Errorf("bad entry %q: want NAME=SRC with a plain NAME", a)
+			return nil, fmt.Errorf("bad entry %q: want NAME=SRC with a plain NAME", a)
 		}
 		if seen[name] {
-			return fmt.Errorf("duplicate entry %q", name)
+			return nil, fmt.Errorf("duplicate entry %q", name)
 		}
 		seen[name] = true
-		entries = append(entries, entry{name, src})
+		entries = append(entries, archiveEntry{name: name, src: src})
 	}
 	sort.Slice(entries, func(i, j int) bool { return entries[i].name < entries[j].name })
+	return entries, nil
+}
 
-	f, err := createArchiveFile(*out)
+func writeArchive(spec archiveSpec) error {
+	f, err := createArchiveFile(spec.out)
 	if err != nil {
 		return err
 	}
@@ -88,17 +128,8 @@ func run(args []string) error {
 	}
 	// gzip.Header zero value: no Name, no Comment, ModTime zero, OS unknown.
 	tw := tar.NewWriter(gz)
-	when := time.Unix(*mtime, 0).UTC()
-
-	if err := tw.WriteHeader(&tar.Header{
-		Typeflag: tar.TypeDir, Name: *dir + "/", Mode: 0o755, ModTime: when, Format: tar.FormatUSTAR,
-	}); err != nil {
+	if err := writeArchiveEntries(tw, spec); err != nil {
 		return closeArchiveFile(f, err)
-	}
-	for _, e := range entries {
-		if err := addFile(tw, *dir+"/"+e.name, e.src, when, isExec[e.name]); err != nil {
-			return closeArchiveFile(f, err)
-		}
 	}
 	if err := tw.Close(); err != nil {
 		return closeArchiveFile(f, err)
@@ -107,6 +138,20 @@ func run(args []string) error {
 		return closeArchiveFile(f, err)
 	}
 	return f.Close()
+}
+
+func writeArchiveEntries(tw *tar.Writer, spec archiveSpec) error {
+	if err := tw.WriteHeader(&tar.Header{
+		Typeflag: tar.TypeDir, Name: spec.dir + "/", Mode: 0o755, ModTime: spec.mtime, Format: tar.FormatUSTAR,
+	}); err != nil {
+		return err
+	}
+	for _, e := range spec.entries {
+		if err := addFile(tw, spec.dir+"/"+e.name, e.src, spec.mtime, spec.exec[e.name]); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func createArchiveFile(path string) (*os.File, error) {

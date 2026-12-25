@@ -11,6 +11,44 @@ const (
 	maxCheckName = 128
 )
 
+type readyzState struct {
+	sawCheck    bool
+	allChecksOK bool
+	checks      []report.Check
+}
+
+func (s *readyzState) apply(line string) {
+	parsed, ok := parseReadyzLine(line)
+	if !ok {
+		return
+	}
+	if parsed.summary {
+		// A summary line only corroborates sub-checks that are actually
+		// present; on its own it cannot make this endpoint look verbose.
+		if s.sawCheck {
+			s.allChecksOK = s.allChecksOK && parsed.ok
+		}
+		return
+	}
+	s.sawCheck = true
+	s.allChecksOK = s.allChecksOK && parsed.ok
+	s.appendCheck(parsed)
+}
+
+func (s *readyzState) appendCheck(parsed readyzLine) {
+	name := clampString(parsed.name, maxCheckName)
+	if name == "" || len(s.checks) >= maxChecks {
+		// A name that is only control characters has nothing to report, and
+		// the schema requires a non-empty one.
+		return
+	}
+	s.checks = append(s.checks, report.Check{
+		Name:    name,
+		OK:      parsed.ok,
+		Message: clampString(parsed.message, report.MaxMessageLen),
+	})
+}
+
 // parseReadyz turns a /readyz?verbose answer into the document's readyz block.
 //
 // Three servers matter and only one of them is stock Kubernetes:
@@ -24,46 +62,17 @@ const (
 // the status alone.
 func parseReadyz(status int, body []byte) report.Readyz {
 	succeeded := status >= 200 && status < 300
-	readyz := report.Readyz{Mode: report.ModeAggregate, Checks: []report.Check{}}
-
-	sawCheck := false
-	allChecksOK := true
+	state := readyzState{allChecksOK: true, checks: []report.Check{}}
 	for line := range strings.SplitSeq(string(body), "\n") {
 		line = strings.TrimRight(line, "\r")
-		if line == "" {
-			continue
+		if line != "" {
+			state.apply(line)
 		}
-		parsed, ok := parseReadyzLine(line)
-		if !ok {
-			continue
-		}
-		if parsed.summary {
-			// A summary line only corroborates sub-checks that are actually
-			// present; on its own it cannot make this endpoint look verbose.
-			if sawCheck {
-				allChecksOK = allChecksOK && parsed.ok
-			}
-			continue
-		}
-		sawCheck = true
-		allChecksOK = allChecksOK && parsed.ok
-		name := clampString(parsed.name, maxCheckName)
-		if name == "" || len(readyz.Checks) >= maxChecks {
-			// A name that is only control characters has nothing to report, and
-			// the schema requires a non-empty one.
-			continue
-		}
-		readyz.Checks = append(readyz.Checks, report.Check{
-			Name:    name,
-			OK:      parsed.ok,
-			Message: clampString(parsed.message, report.MaxMessageLen),
-		})
 	}
-
-	readyz.OK = succeeded
-	if sawCheck {
+	readyz := report.Readyz{Mode: report.ModeAggregate, OK: succeeded, Checks: state.checks}
+	if state.sawCheck {
 		readyz.Mode = report.ModeVerbose
-		readyz.OK = succeeded && allChecksOK
+		readyz.OK = succeeded && state.allChecksOK
 	}
 	return readyz
 }

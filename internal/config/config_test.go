@@ -191,3 +191,22 @@ func TestKeysAreCaseSensitive(t *testing.T) {
 		t.Fatalf("an inline array of exact keys is valid TOML for the same value: %+v %v", c, err)
 	}
 }
+
+func TestExactKeysEdgeCases(t *testing.T) {
+	for name, tc := range map[string]struct {
+		body string
+		want bool
+	}{
+		"invalid toml":        {body: "x = = =", want: false},
+		"unknown top key":     {body: "schema = \"scry.config/v0\"\nextra = 1\n", want: false},
+		"no clusters":         {body: "schema = \"scry.config/v0\"\n", want: true},
+		"non-slice cluster":   {body: "schema = \"scry.config/v0\"\ncluster = \"nope\"\n", want: false},
+		"non-table cluster":   {body: "schema = \"scry.config/v0\"\ncluster = [1]\n", want: false},
+		"unknown cluster key": {body: "schema = \"scry.config/v0\"\ncluster = [{alias = \"a\", extra = 1}]\n", want: false},
+		"valid cluster":       {body: "schema = \"scry.config/v0\"\ncluster = [{alias = \"a\", kubeconfig = \"/k\"}]\n", want: true},
+	} {
+		if got := exactKeys([]byte(tc.body)); got != tc.want {
+			t.Errorf("%s: exactKeys = %v, want %v", name, got, tc.want)
+		}
+	}
+}

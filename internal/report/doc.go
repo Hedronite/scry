@@ -195,29 +195,48 @@ func (d Document) MarshalJSON() ([]byte, error) {
 // A wait that timed out is always 2, whatever the last poll saw. A wait that
 // ended ready is never 2: ready but degraded is 1, whatever the severity.
 func (d Document) ExitCode() exitcode.Code {
-	if d.Wait != nil && d.Wait.Outcome == WaitTimeout {
-		return exitcode.Red
-	}
-	if d.Wait != nil && d.Wait.Outcome == WaitReady && d.Observed && d.Severity == Red {
-		return exitcode.Yellow
+	if code, ok := waitExitCode(d); ok {
+		return code
 	}
 	if !d.Observed {
-		if d.Error != nil {
-			if c, ok := exitcode.ForReason(d.Error.Code); ok {
-				return c
-			}
-		}
-		return exitcode.Internal
+		return unobservedExitCode(d.Error)
 	}
-	switch d.Severity {
+	return severityExitCode(d.Severity)
+}
+
+func waitExitCode(d Document) (exitcode.Code, bool) {
+	if d.Wait == nil {
+		return 0, false
+	}
+	if d.Wait.Outcome == WaitTimeout {
+		return exitcode.Red, true
+	}
+	if d.Wait.Outcome == WaitReady && d.Observed && d.Severity == Red {
+		return exitcode.Yellow, true
+	}
+	return 0, false
+}
+
+func unobservedExitCode(errBody *ErrorBody) exitcode.Code {
+	if errBody != nil {
+		if c, ok := exitcode.ForReason(errBody.Code); ok {
+			return c
+		}
+	}
+	return exitcode.Internal
+}
+
+func severityExitCode(severity Severity) exitcode.Code {
+	switch severity {
 	case Green:
 		return exitcode.Green
 	case Yellow:
 		return exitcode.Yellow
 	case Red:
 		return exitcode.Red
+	default:
+		return exitcode.Internal
 	}
-	return exitcode.Internal
 }
 
 // Observation is what internal/kube hands to Build: raw evidence, no verdict.

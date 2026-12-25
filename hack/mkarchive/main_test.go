@@ -145,3 +145,39 @@ func TestOpenArchiveSourceRejectsMissing(t *testing.T) {
 		t.Fatalf("openArchiveSource(absent) = (%v, %v), want error", f, err)
 	}
 }
+
+func TestParseAndValidArchiveDirEdgeCases(t *testing.T) {
+	for _, dir := range []string{"a/b", "a\\b", ".", ".."} {
+		if validArchiveDir(dir) {
+			t.Errorf("validArchiveDir(%q) = true, want false", dir)
+		}
+	}
+	if !validArchiveDir("scry_0.1.2_linux_amd64") {
+		t.Error("validArchiveDir rejected valid directory name")
+	}
+	for name, args := range map[string][]string{
+		"missing equals": {"foo"},
+		"empty name":     {"=/src"},
+		"empty src":      {"foo="},
+		"dot name":       {".=/src"},
+		"dotdot name":    {"..=/src"},
+	} {
+		if _, err := parseEntries(args); err == nil {
+			t.Errorf("%s: parseEntries(%v) accepted", name, args)
+		}
+	}
+	d := inputs(t)
+	src := filepath.Join(d, "bin")
+	for name, args := range map[string][]string{
+		"unknown flag": {"-bogus"},
+		"missing out":  {"-dir", "x", "-mtime", "1", "a=" + src},
+		"missing dir":  {"-out", filepath.Join(d, "o"), "-mtime", "1", "a=" + src},
+		"dot dir":      {"-out", filepath.Join(d, "o"), "-dir", ".", "-mtime", "1", "a=" + src},
+		"dotdot dir":   {"-out", filepath.Join(d, "o"), "-dir", "..", "-mtime", "1", "a=" + src},
+		"slash dir":    {"-out", filepath.Join(d, "o"), "-dir", "x\\y", "-mtime", "1", "a=" + src},
+	} {
+		if err := run(args); err == nil {
+			t.Errorf("%s: run(%v) accepted", name, args)
+		}
+	}
+}
